@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Fallow</string>
+    <string name="nav_today">Today</string>
+    <string name="nav_weight">Weight</string>
+    <string name="nav_log">Log</string>
+    <string name="idle_title">A fast begins\nwhen you start it.</string>
+    <string name="start">Start</string>
+    <string name="elapsed">Elapsed</string>
+    <string name="goal_label">%1$dh goal</string>
+    <string name="past_goal">Past %1$dh goal</string>
+    <string name="dry_now">Dry now</string>
+    <string name="longest_dry">Longest dry</string>
+    <string name="water">Water</string>
+    <string name="water_hint">Water ends the dry stretch. The fast continues.</string>
+    <string name="milliliters">%1$d ml</string>
+    <string name="end_fast">End fast</string>
+    <string name="end_confirm">End this fast?</string>
+    <string name="keep_going">Keep going</string>
+    <string name="end_yes">End</string>
+    <string name="latest">Latest</string>
+    <string name="no_weight">No weight yet.</string>
+    <string name="weight_hint">Kilograms</string>
+    <string name="save_weight">Save</string>
+    <string name="kg_unit">kg</string>
+    <string name="history_empty">Completed fasts gather here.</string>
+    <string name="on_device">On this device only. This app has no network permission.</string>
+    <string name="dry_and_water">dry %1$s   ·   %2$d ml</string>
+    <string name="dry_only">dry %1$s</string>
+</resources>

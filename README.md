@@ -1,0 +1,30 @@
+# Fallow
+
+A local fasting tracker. It records fasts, water, and weight on the phone and never asks for a network permission.
+
+Elapsed time is the difference between two timestamps. The screen updates once a second only while Today is open and a fast is running. Nothing is scheduled in the background.
+
+## Install with Obtainium
+
+Add this repository as a GitHub source:
+
+https://github.com/twm-dev1/fallow
+
+Obtainium reads the GitHub releases. Each release attaches a signed `Fallow-<version>.apk`. Android will accept an update only when the package name, the signing certificate, and a higher `versionCode` all match.
+
+## AppVerifier
+
+Compare the installed app with these two lines. The second line is the SHA-256 fingerprint of the release signing certificate.
+
+```
+com.fallow.app
+0D:6C:8C:96:9B:D5:AB:E8:D6:DB:46:67:02:60:4D:EE:05:8B:4A:9E:0D:6C:CB:2B:FA:93:27:6C:EA:FB:1E:4D
+```
+
+The same pair is in `appverifier.txt`. The private key stays on the machine that builds releases. It is not in this repository.
+
+## Build
+
+The Android SDK path belongs in `local.properties` (`sdk.dir=...`). The release keystore is `$HOME/.android/fallow-release.jks`, with the store password in `$HOME/.android/fallow-release.password`. When both files are present, `./gradlew :app:assembleRelease` signs the release APK with alias `fallow`.
+
+Instrument Sans and Instrument Serif are included under the SIL Open Font License. The license texts are in `app/src/main/assets/licenses/`.

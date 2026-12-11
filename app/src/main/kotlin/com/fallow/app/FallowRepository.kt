@@ -1,0 +1,50 @@
+package com.fallow.app
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.Executors
+
+/** Writes stay on one daemon thread. The UI never waits on a timer service. */
+class FallowRepository(context: Context) {
+    private val db = FallowDb(context.applicationContext)
+    private val executor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "fallow-db").apply { isDaemon = true }
+    }
+    private val snapshot = MutableStateFlow(FallowSnapshot.Loading)
+    val state: StateFlow<FallowSnapshot> = snapshot.asStateFlow()
+
+    init {
+        submit {}
+    }
+
+    fun startFast(goalMillis: Long) {
+        submit { db.startFast(System.currentTimeMillis(), goalMillis) }
+    }
+
+    fun endFast() {
+        submit { db.endFast(System.currentTimeMillis()) }
+    }
+
+    fun addWater(milliliters: Int) {
+        if (milliliters !in 1..2_000) return
+        submit { db.addSip(System.currentTimeMillis(), milliliters) }
+    }
+
+    fun addWeight(grams: Int) {
+        if (grams !in 20_000..400_000) return
+        submit { db.addWeight(System.currentTimeMillis(), grams) }
+    }
+
+    fun close() {
+        executor.shutdown()
+    }
+
+    private fun submit(block: () -> Unit) {
+        executor.execute {
+            block()
+            snapshot.value = db.load()
+        }
+    }
+}
