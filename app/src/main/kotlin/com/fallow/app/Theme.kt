@@ -16,13 +16,15 @@ import androidx.core.view.WindowCompat
 
 enum class ThemeMode { System, Light, Dark }
 
+fun ThemeMode.isDark(night: Boolean): Boolean = when (this) {
+    ThemeMode.System -> night
+    ThemeMode.Light -> false
+    ThemeMode.Dark -> true
+}
+
 @Composable
 fun FallowTheme(mode: ThemeMode = ThemeMode.System, content: @Composable () -> Unit) {
-    val dark = when (mode) {
-        ThemeMode.System -> isSystemInDarkTheme()
-        ThemeMode.Light -> false
-        ThemeMode.Dark -> true
-    }
+    val dark = mode.isDark(isSystemInDarkTheme())
     val context = LocalContext.current
     val scheme = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && dark -> dynamicDarkColorScheme(context)

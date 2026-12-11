@@ -3,9 +3,11 @@ package com.fallow.app
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ComponentCallbacks
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
@@ -20,7 +22,16 @@ class FastWidget : AppWidgetProvider() {
     }
 
     companion object {
+        private val gate = Any()
+
+        @Volatile
+        private var listening = false
+
+        @Volatile
+        private var lastNight = Configuration.UI_MODE_NIGHT_UNDEFINED
+
         fun render(context: Context, active: FastRecord?) {
+            listen(context)
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, FastWidget::class.java)
             val ids = manager.getAppWidgetIds(component)
@@ -29,8 +40,47 @@ class FastWidget : AppWidgetProvider() {
             for (id in ids) manager.updateAppWidget(id, views)
         }
 
+        private fun listen(context: Context) {
+            if (listening) return
+            synchronized(gate) {
+                if (listening) return
+                val app = context.applicationContext
+                lastNight = nightMask(app.resources.configuration)
+                app.registerComponentCallbacks(object : ComponentCallbacks {
+                    override fun onConfigurationChanged(newConfig: Configuration) {
+                        val night = nightMask(newConfig)
+                        if (night == lastNight) return
+                        lastNight = night
+                        if (FallowPrefs.themeMode(app) != ThemeMode.System) return
+                        val ids = AppWidgetManager.getInstance(app)
+                            .getAppWidgetIds(ComponentName(app, FastWidget::class.java))
+                        if (ids.isEmpty()) return
+                        thread(name = "fallow-milestone", isDaemon = true) {
+                            MilestoneSync.refresh(app)
+                        }
+                    }
+
+                    @Suppress("OVERRIDE_DEPRECATION")
+                    override fun onLowMemory() = Unit
+                })
+                listening = true
+            }
+        }
+
         private fun views(context: Context, active: FastRecord?): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.fast_widget)
+            val dark = FallowPrefs.themeMode(context).isDark(night(context))
+            views.setInt(
+                R.id.widget_root,
+                "setBackgroundResource",
+                if (dark) R.drawable.widget_background_dark else R.drawable.widget_background,
+            )
+            val ink = context.getColor(if (dark) R.color.widget_ink_dark else R.color.widget_ink)
+            val muted = context.getColor(if (dark) R.color.widget_muted_dark else R.color.widget_muted)
+            views.setTextColor(R.id.widget_label, muted)
+            views.setTextColor(R.id.widget_elapsed, ink)
+            views.setTextColor(R.id.widget_stage, ink)
+            views.setTextColor(R.id.widget_idle, ink)
             val open = PendingIntent.getActivity(
                 context,
                 3,
@@ -63,5 +113,11 @@ class FastWidget : AppWidgetProvider() {
             }
             return views
         }
+
+        private fun night(context: Context): Boolean =
+            nightMask(context.resources.configuration) == Configuration.UI_MODE_NIGHT_YES
+
+        private fun nightMask(configuration: Configuration): Int =
+            configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
     }
 }

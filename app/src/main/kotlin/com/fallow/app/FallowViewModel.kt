@@ -5,10 +5,11 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.concurrent.thread
 
 class FallowViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = FallowRepository(app)
-    private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val prefs = app.getSharedPreferences(FallowPrefs.NAME, Context.MODE_PRIVATE)
     private val units = MutableStateFlow(readUnit())
     private val themes = MutableStateFlow(readTheme())
 
@@ -17,13 +18,17 @@ class FallowViewModel(app: Application) : AndroidViewModel(app) {
     val themeMode = themes.asStateFlow()
 
     fun setWeightUnit(unit: WeightUnit) {
-        prefs.edit().putString(UNIT_KEY, unit.name).apply()
+        prefs.edit().putString(FallowPrefs.UNIT, unit.name).apply()
         units.value = unit
     }
 
     fun setThemeMode(mode: ThemeMode) {
-        prefs.edit().putString(THEME_KEY, mode.name).apply()
+        prefs.edit().putString(FallowPrefs.THEME, mode.name).apply()
         themes.value = mode
+        val application = getApplication<Application>()
+        thread(name = "fallow-milestone", isDaemon = true) {
+            MilestoneSync.refresh(application)
+        }
     }
 
     fun startFast() = repository.startFast()
@@ -51,23 +56,11 @@ class FallowViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun readUnit(): WeightUnit {
-        return when (prefs.getString(UNIT_KEY, WeightUnit.Metric.name)) {
+        return when (prefs.getString(FallowPrefs.UNIT, WeightUnit.Metric.name)) {
             WeightUnit.Imperial.name -> WeightUnit.Imperial
             else -> WeightUnit.Metric
         }
     }
 
-    private fun readTheme(): ThemeMode {
-        return when (prefs.getString(THEME_KEY, ThemeMode.System.name)) {
-            ThemeMode.Light.name -> ThemeMode.Light
-            ThemeMode.Dark.name -> ThemeMode.Dark
-            else -> ThemeMode.System
-        }
-    }
-
-    private companion object {
-        const val PREFS = "fallow"
-        const val UNIT_KEY = "weight_unit"
-        const val THEME_KEY = "theme_mode"
-    }
+    private fun readTheme(): ThemeMode = FallowPrefs.themeMode(getApplication())
 }
