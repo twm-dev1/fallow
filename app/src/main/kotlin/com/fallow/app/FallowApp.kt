@@ -480,7 +480,7 @@ private fun WeightScreen(
 ) {
     val context = LocalContext.current
     var text by rememberSaveable { mutableStateOf("") }
-    var whenAt by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
+    var whenAt by rememberSaveable { mutableLongStateOf(FastMath.startOfDay(System.currentTimeMillis())) }
     val grams = FastMath.parseWeightToGrams(text, unit)
     val unitLabel = stringResource(if (unit == WeightUnit.Imperial) R.string.unit_lb else R.string.unit_kg)
     val fieldLabel = stringResource(if (unit == WeightUnit.Imperial) R.string.weight_lb else R.string.weight_kg)
@@ -552,7 +552,7 @@ private fun WeightScreen(
                             style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                         )
                         Text(
-                            text = FastMath.formatDateTime(weight.at),
+                            text = FastMath.formatDay(weight.at),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -573,9 +573,9 @@ private fun WeightScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         TextButton(
-            onClick = { pickDateTime(context, whenAt) { whenAt = it } },
+            onClick = { pickDate(context, whenAt) { whenAt = it } },
         ) {
-            Text(FastMath.formatDateTime(whenAt))
+            Text(FastMath.formatDay(whenAt))
         }
         OutlinedTextField(
             value = text,
@@ -593,7 +593,7 @@ private fun WeightScreen(
                 if (grams != null) {
                     onSave(grams, whenAt)
                     text = ""
-                    whenAt = System.currentTimeMillis()
+                    whenAt = FastMath.startOfDay(System.currentTimeMillis())
                 }
             },
             enabled = grams != null,
@@ -612,7 +612,7 @@ private fun WeightScreen(
                         "\n\n" +
                         "${FastMath.formatWeight(pending.grams, unit)} $unitLabel" +
                         "\n" +
-                        FastMath.formatDateTime(pending.at),
+                        FastMath.formatDay(pending.at),
                 )
             },
             confirmButton = {
@@ -984,6 +984,30 @@ private fun occupiedRanges(snapshot: FallowSnapshot, now: Long): List<Pair<Long,
     snapshot.history.forEach { ranges.add(it.startedAt to it.endedAt) }
     snapshot.active?.let { ranges.add(it.startedAt to now) }
     return ranges
+}
+
+private fun pickDate(context: android.content.Context, initial: Long, onPicked: (Long) -> Unit) {
+    val calendar = Calendar.getInstance().apply { timeInMillis = initial }
+    DatePickerDialog(
+        context,
+        { _, year, month, day ->
+            val picked = Calendar.getInstance().apply {
+                set(Calendar.YEAR, year)
+                set(Calendar.MONTH, month)
+                set(Calendar.DAY_OF_MONTH, day)
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            onPicked(FastMath.startOfDay(picked.coerceAtMost(System.currentTimeMillis())))
+        },
+        calendar.get(Calendar.YEAR),
+        calendar.get(Calendar.MONTH),
+        calendar.get(Calendar.DAY_OF_MONTH),
+    ).apply {
+        datePicker.maxDate = System.currentTimeMillis()
+    }.show()
 }
 
 private fun pickDateTime(context: android.content.Context, initial: Long, onPicked: (Long) -> Unit) {

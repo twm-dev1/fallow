@@ -8,9 +8,9 @@ object MilestoneSync {
         val app = context.applicationContext
         val db = FallowDb(app)
         try {
-            val active = db.load().active
-            MilestoneAlarm.sync(app, active)
-            FastWidget.render(app, active)
+            val loaded = db.load()
+            MilestoneAlarm.sync(app, loaded.active)
+            FastWidget.render(app, loaded.active, loaded.dry)
         } finally {
             db.close()
         }

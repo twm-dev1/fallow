@@ -5,6 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 class FastMathTest {
     private val hour = 3_600_000L
@@ -14,6 +16,15 @@ class FastMathTest {
         val now = 14 * hour
         assertEquals(0L, FastMath.currentDryMillis(emptyList(), now))
         assertEquals(0L, FastMath.longestDryMillis(emptyList(), now))
+    }
+
+    @Test
+    fun openDryStartIsTheRunningInterval() {
+        val closed = DryInterval(0L, 5 * hour)
+        val open = DryInterval(6 * hour, null)
+        assertEquals(6 * hour, FastMath.openDryStartedAt(listOf(closed, open)))
+        assertNull(FastMath.openDryStartedAt(listOf(closed)))
+        assertNull(FastMath.openDryStartedAt(emptyList()))
     }
 
     @Test
@@ -72,6 +83,15 @@ class FastMathTest {
         assertEquals("16h 4m", FastMath.formatHoursMinutes(16 * hour + 4 * 60_000))
         assertEquals("16h", FastMath.formatHoursMinutes(16 * hour))
         assertEquals("22s", FastMath.formatHoursMinutes(22_000))
+    }
+
+    @Test
+    fun weightDayDropsTheClock() {
+        val zone = ZoneId.of("America/New_York")
+        val afternoon = ZonedDateTime.of(2026, 12, 10, 21, 39, 0, 0, zone).toInstant().toEpochMilli()
+        val midnight = ZonedDateTime.of(2026, 12, 10, 0, 0, 0, 0, zone).toInstant().toEpochMilli()
+        assertEquals(midnight, FastMath.startOfDay(afternoon, zone))
+        assertEquals(midnight, FastMath.startOfDay(midnight, zone))
     }
 
     @Test

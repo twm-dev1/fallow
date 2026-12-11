@@ -45,9 +45,12 @@ object FastMath {
     }
 
     /** An open interval has a null end. Dry time is only what the user started. */
+    fun openDryStartedAt(intervals: List<DryInterval>): Long? =
+        intervals.lastOrNull { it.endedAt == null }?.startedAt
+
     fun currentDryMillis(intervals: List<DryInterval>, now: Long): Long {
-        val open = intervals.lastOrNull { it.endedAt == null } ?: return 0L
-        return (now - open.startedAt).coerceAtLeast(0L)
+        val startedAt = openDryStartedAt(intervals) ?: return 0L
+        return (now - startedAt).coerceAtLeast(0L)
     }
 
     fun longestDryMillis(intervals: List<DryInterval>, endCap: Long): Long {
@@ -136,6 +139,10 @@ object FastMath {
 
     fun formatDay(millis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
         Instant.ofEpochMilli(millis).atZone(zone).format(DAY)
+
+    /** Weight is a day, so the stored instant is local midnight. */
+    fun startOfDay(millis: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
+        Instant.ofEpochMilli(millis).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
 
     private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("H:mm")
     private val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM")

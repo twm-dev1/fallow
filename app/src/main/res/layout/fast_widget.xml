@@ -35,6 +35,25 @@
         android:visibility="gone" />
 
     <TextView
+        android:id="@+id/widget_dry_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="8dp"
+        android:text="@string/dry_title"
+        android:textColor="@color/widget_muted"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
+    <Chronometer
+        android:id="@+id/widget_dry"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="2dp"
+        android:textColor="@color/widget_ink"
+        android:textSize="22sp"
+        android:visibility="gone" />
+
+    <TextView
         android:id="@+id/widget_idle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

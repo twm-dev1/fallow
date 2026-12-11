@@ -25,7 +25,7 @@
     <string name="milestone_channel">Milestones</string>
     <string name="milestone_channel_detail">When a fast reaches the next stage.</string>
     <string name="widget_name">Fallow</string>
-    <string name="widget_description">Elapsed time and the current stage of a fast.</string>
+    <string name="widget_description">Elapsed time, the current stage, and a dry fast while one is running.</string>
     <string name="started_at">Started %1$s</string>
     <string name="started_label">Started</string>
     <string name="ended_label">Ended</string>
@@ -51,7 +51,7 @@
     <string name="delete_fast_body">This removes the fast and its dry time from this phone.</string>
     <string name="delete_weight_title">Delete this weight?</string>
     <string name="delete_weight_body">This removes the entry from this phone.</string>
-    <string name="when_label">When</string>
+    <string name="when_label">Day</string>
     <string name="unit_kg">kg</string>
     <string name="unit_lb">lb</string>
     <string name="settings">Settings</string>

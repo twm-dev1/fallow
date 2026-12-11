@@ -67,7 +67,7 @@ class FallowRepository(context: Context) {
             val loaded = db.load()
             snapshot.value = loaded
             MilestoneAlarm.sync(appContext, loaded.active)
-            FastWidget.render(appContext, loaded.active)
+            FastWidget.render(appContext, loaded.active, loaded.dry)
         }
     }
 }

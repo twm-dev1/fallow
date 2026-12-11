@@ -11,9 +11,10 @@ class MilestoneReceiver : BroadcastReceiver() {
         val app = context.applicationContext
         val db = FallowDb(app)
         try {
-            val active = db.load().active
+            val loaded = db.load()
+            val active = loaded.active
             MilestoneAlarm.sync(app, active)
-            FastWidget.render(app, active)
+            FastWidget.render(app, active, loaded.dry)
             if (active != null && !AppVisibility.foreground) {
                 MilestoneNotice.show(app, active)
             }
