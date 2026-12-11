@@ -6,7 +6,7 @@ import java.io.File
 
 class PrivacyTest {
     @Test
-    fun sourcesDoNotAskForNetworkOrBackgroundWork() {
+    fun sourcesDoNotAskForNetworkOrAStandingWake() {
         val root = File("src/main")
         assertTrue("expected sources at ${root.absolutePath}", root.isDirectory)
         val banned = listOf(
@@ -15,11 +15,12 @@ class PrivacyTest {
             "android.permission.RECEIVE_BOOT_COMPLETED",
             "android.permission.WAKE_LOCK",
             "android.permission.FOREGROUND_SERVICE",
+            "android.permission.SCHEDULE_EXACT_ALARM",
+            "android.permission.USE_EXACT_ALARM",
             "OkHttpClient",
             "HttpURLConnection",
             "retrofit2",
             "WorkManager",
-            "AlarmManager",
             "PowerManager",
         )
         val hits = ArrayList<String>()

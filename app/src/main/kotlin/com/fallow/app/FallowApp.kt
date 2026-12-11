@@ -4,9 +4,11 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
@@ -358,6 +361,7 @@ private fun RunningFast(
                 color = MaterialTheme.colorScheme.error,
             )
         }
+        StageCard(elapsed, Modifier.padding(top = 16.dp).fillMaxWidth())
         Card(Modifier.padding(top = 16.dp).fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Text(
@@ -403,6 +407,74 @@ private fun RunningFast(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun StageCard(elapsed: Long, modifier: Modifier = Modifier) {
+    val stage = FastMath.stage(elapsed)
+    val title = StageText.title(stage)
+    val body = StageText.body(stage)
+    val range = when (stage) {
+        FastStage.Anabolic -> R.string.stage_range_anabolic
+        FastStage.Catabolic -> R.string.stage_range_catabolic
+        FastStage.Ketogenic -> R.string.stage_range_ketogenic
+        FastStage.DeepKetogenic -> R.string.stage_range_deep
+    }
+    val untilNext = FastMath.millisUntilNextStage(elapsed)
+    Card(modifier) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                text = stringResource(title),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Text(
+                text = stringResource(body),
+                modifier = Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                text = stringResource(range),
+                modifier = Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (untilNext != null) {
+                Text(
+                    text = stringResource(R.string.stage_next, FastMath.formatHoursMinutes(untilNext)),
+                    modifier = Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            StageTrack(stage, Modifier.padding(top = 12.dp).fillMaxWidth())
+            Text(
+                text = stringResource(R.string.stage_guide),
+                modifier = Modifier.padding(top = 12.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StageTrack(stage: FastStage, modifier: Modifier = Modifier) {
+    val current = FastStage.entries.indexOf(stage)
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        FastStage.entries.forEachIndexed { index, _ ->
+            val color = if (index <= current) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
+            }
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(4.dp)
+                    .background(color, RoundedCornerShape(2.dp)),
+            )
         }
     }
 }
@@ -656,6 +728,9 @@ private fun LogScreen(
                     } else {
                         stringResource(R.string.log_no_dry)
                     }
+                    val reached = stringResource(
+                        StageText.title(FastMath.stage(FastMath.elapsedMillis(fast.startedAt, fast.endedAt))),
+                    )
                     ListItem(
                         overlineContent = {
                             Text(stringResource(R.string.started_at, FastMath.formatDateTime(fast.startedAt)))
@@ -668,7 +743,8 @@ private fun LogScreen(
                         },
                         supportingContent = {
                             Text(
-                                stringResource(R.string.ended_at, FastMath.formatDateTime(fast.endedAt)) +
+                                reached + " · " +
+                                    stringResource(R.string.ended_at, FastMath.formatDateTime(fast.endedAt)) +
                                     " · " + detail,
                             )
                         },

@@ -8,7 +8,8 @@ import java.util.concurrent.Executors
 
 /** Writes stay on one daemon thread. The UI never waits on a timer service. */
 class FallowRepository(context: Context) {
-    private val db = FallowDb(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val db = FallowDb(appContext)
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "fallow-db").apply { isDaemon = true }
     }
@@ -63,7 +64,10 @@ class FallowRepository(context: Context) {
     private fun submit(block: () -> Unit) {
         executor.execute {
             block()
-            snapshot.value = db.load()
+            val loaded = db.load()
+            snapshot.value = loaded
+            MilestoneAlarm.sync(appContext, loaded.active)
+            FastWidget.render(appContext, loaded.active)
         }
     }
 }

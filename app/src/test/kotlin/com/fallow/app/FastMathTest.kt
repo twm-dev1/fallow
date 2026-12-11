@@ -47,6 +47,24 @@ class FastMathTest {
     }
 
     @Test
+    fun stageFollowsTheClockInFourBroadSteps() {
+        assertEquals(FastStage.Anabolic, FastMath.stage(0))
+        assertEquals(FastStage.Anabolic, FastMath.stage(4 * hour - 1))
+        assertEquals(FastStage.Catabolic, FastMath.stage(4 * hour))
+        assertEquals(FastStage.Catabolic, FastMath.stage(16 * hour - 1))
+        assertEquals(FastStage.Ketogenic, FastMath.stage(16 * hour))
+        assertEquals(FastStage.Ketogenic, FastMath.stage(24 * hour - 1))
+        assertEquals(FastStage.DeepKetogenic, FastMath.stage(24 * hour))
+        assertEquals(FastStage.DeepKetogenic, FastMath.stage(72 * hour))
+        assertEquals(4 * hour, FastMath.millisUntilNextStage(0))
+        assertEquals(hour, FastMath.millisUntilNextStage(15 * hour))
+        assertEquals(hour, FastMath.millisUntilNextStage(23 * hour))
+        assertNull(FastMath.millisUntilNextStage(24 * hour))
+        assertEquals(4 * hour, FastMath.millisUntilNextStage(-1))
+        assertEquals(FastStage.Anabolic, FastMath.stage(-1))
+    }
+
+    @Test
     fun elapsedFormatCountsPastTwentyFourHours() {
         assertEquals("00:00:00", FastMath.formatElapsed(0))
         assertEquals("00:01:01", FastMath.formatElapsed(61_000))

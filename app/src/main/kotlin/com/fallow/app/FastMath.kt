@@ -7,12 +7,42 @@ import kotlin.math.roundToInt
 
 enum class WeightUnit { Metric, Imperial }
 
+/** Clock-only guide. Anabolic to 4h, catabolic to 16h, ketogenic to 24h, then deep ketogenic. */
+enum class FastStage { Anabolic, Catabolic, Ketogenic, DeepKetogenic }
+
 /** Elapsed time is always a difference of timestamps. Nothing here schedules work. */
 object FastMath {
     private const val GRAMS_PER_POUND = 453.59237
     private const val MIN_GRAMS = 20_000
     private const val MAX_GRAMS = 400_000
+    private const val HOUR_MILLIS = 3_600_000L
+    private const val ANABOLIC_END = 4 * HOUR_MILLIS
+    private const val CATABOLIC_END = 16 * HOUR_MILLIS
+    private const val KETOGENIC_END = 24 * HOUR_MILLIS
+
     fun elapsedMillis(start: Long, end: Long): Long = (end - start).coerceAtLeast(0L)
+
+    fun stage(elapsedMillis: Long): FastStage {
+        val elapsed = elapsedMillis.coerceAtLeast(0L)
+        return when {
+            elapsed < ANABOLIC_END -> FastStage.Anabolic
+            elapsed < CATABOLIC_END -> FastStage.Catabolic
+            elapsed < KETOGENIC_END -> FastStage.Ketogenic
+            else -> FastStage.DeepKetogenic
+        }
+    }
+
+    /** Time left until the next stage. Null once the fast is deep ketogenic. */
+    fun millisUntilNextStage(elapsedMillis: Long): Long? {
+        val elapsed = elapsedMillis.coerceAtLeast(0L)
+        val boundary = when (stage(elapsed)) {
+            FastStage.Anabolic -> ANABOLIC_END
+            FastStage.Catabolic -> CATABOLIC_END
+            FastStage.Ketogenic -> KETOGENIC_END
+            FastStage.DeepKetogenic -> return null
+        }
+        return (boundary - elapsed).coerceAtLeast(0L)
+    }
 
     /** An open interval has a null end. Dry time is only what the user started. */
     fun currentDryMillis(intervals: List<DryInterval>, now: Long): Long {
