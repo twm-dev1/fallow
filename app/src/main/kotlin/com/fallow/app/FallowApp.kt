@@ -1,31 +1,40 @@
 package com.fallow.app
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MonitorWeight
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,31 +47,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 
-private enum class Dest(val label: Int) {
-    Today(R.string.nav_today),
-    Weight(R.string.nav_weight),
-    Log(R.string.nav_log),
+private enum class Dest(val label: Int, val icon: ImageVector) {
+    Today(R.string.nav_today, Icons.Filled.Timer),
+    Weight(R.string.nav_weight, Icons.Filled.MonitorWeight),
+    Log(R.string.nav_log, Icons.Filled.History),
 }
 
-private val Goals = listOf(16, 18, 20, 24, 36)
 private val Drinks = listOf(150, 250, 500)
 
 @Composable
@@ -71,27 +77,18 @@ fun FallowApp(model: FallowViewModel) {
     var dest by rememberSaveable { mutableStateOf(Dest.Today) }
     val now = rememberNow(running = dest == Dest.Today && snapshot.active != null)
     FallowTheme {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .background(Ink)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 28.dp),
-        ) {
-            Masthead(dest) { dest = it }
-            if (!snapshot.ready) return@Column
-            when (dest) {
-                Dest.Today -> TodayScreen(
-                    snapshot = snapshot,
-                    now = now,
-                    onStart = model::startFast,
-                    onWater = model::addWater,
-                    onEnd = model::endFast,
-                )
-                Dest.Weight -> WeightScreen(snapshot.weights, model::addWeight)
-                Dest.Log -> LogScreen(snapshot.history)
-            }
-        }
+        FallowScaffold(
+            dest = dest,
+            snapshot = snapshot,
+            now = now,
+            onDest = { dest = it },
+            onStart = model::startFast,
+            onStartDry = model::startDry,
+            onEndDry = model::endDry,
+            onWater = model::addWater,
+            onEnd = model::endFast,
+            onWeight = model::addWeight,
+        )
     }
 }
 
@@ -118,84 +115,134 @@ private fun rememberNow(running: Boolean): Long {
     return now
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Masthead(dest: Dest, onSelect: (Dest) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 28.dp)) {
-        Text(
-            text = stringResource(R.string.app_name),
-            fontFamily = Serif,
-            fontSize = 28.sp,
-            color = Paper,
-        )
-        Row(
-            Modifier.fillMaxWidth().padding(top = 18.dp),
-            horizontalArrangement = Arrangement.spacedBy(22.dp),
-        ) {
-            Dest.entries.forEach { item ->
-                val selected = item == dest
-                Column(
-                    Modifier.quietClick { onSelect(item) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
+private fun FallowScaffold(
+    dest: Dest,
+    snapshot: FallowSnapshot,
+    now: Long,
+    onDest: (Dest) -> Unit,
+    onStart: () -> Unit,
+    onStartDry: () -> Unit,
+    onEndDry: () -> Unit,
+    onWater: (Int) -> Unit,
+    onEnd: () -> Unit,
+    onWeight: (Int) -> Unit,
+) {
+    var confirming by rememberSaveable { mutableStateOf(false) }
+    val fasting = snapshot.ready && snapshot.active != null && dest == Dest.Today
+    Scaffold(
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.app_name)) }) },
+        bottomBar = {
+            NavigationBar {
+                Dest.entries.forEach { item ->
+                    NavigationBarItem(
+                        selected = item == dest,
+                        onClick = { onDest(item) },
+                        icon = { Icon(item.icon, contentDescription = null) },
+                        label = { Text(stringResource(item.label)) },
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            if (snapshot.ready) {
+                when (dest) {
+                    Dest.Today -> {
+                        val active = snapshot.active
+                        if (active == null) {
+                            IdleFast(onStart, Modifier.weight(1f))
+                        } else {
+                            RunningFast(
+                                fast = active,
+                                sips = snapshot.sips,
+                                dry = snapshot.dry,
+                                now = now,
+                                onStartDry = onStartDry,
+                                onEndDry = onEndDry,
+                                onWater = onWater,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                    Dest.Weight -> WeightScreen(snapshot.weights, onWeight, Modifier.weight(1f))
+                    Dest.Log -> LogScreen(snapshot.history, Modifier.weight(1f))
+                }
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            if (fasting) {
+                Button(
+                    onClick = { confirming = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
                 ) {
-                    Text(
-                        text = stringResource(item.label),
-                        fontFamily = Sans,
-                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                        fontSize = 14.sp,
-                        color = if (selected) Paper else Faint,
-                    )
-                    Box(
-                        Modifier
-                            .padding(top = 6.dp)
-                            .height(1.dp)
-                            .width(if (selected) 18.dp else 0.dp)
-                            .background(Apricot),
-                    )
+                    Text(stringResource(R.string.end_fast))
                 }
             }
         }
     }
-}
-
-@Composable
-private fun TodayScreen(
-    snapshot: FallowSnapshot,
-    now: Long,
-    onStart: (Int) -> Unit,
-    onWater: (Int) -> Unit,
-    onEnd: () -> Unit,
-) {
-    val active = snapshot.active
-    if (active == null) {
-        IdleFast(onStart)
-    } else {
-        RunningFast(active, snapshot.sips, now, onWater, onEnd)
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text(stringResource(R.string.end_confirm)) },
+            text = { Text(stringResource(R.string.end_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirming = false
+                        onEnd()
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text(stringResource(R.string.end_yes))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirming = false }) {
+                    Text(stringResource(R.string.keep_going))
+                }
+            },
+        )
     }
 }
 
 @Composable
-private fun IdleFast(onStart: (Int) -> Unit) {
-    var hours by rememberSaveable { mutableStateOf(16) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+private fun IdleFast(onStart: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier.padding(horizontal = 24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Text(
             text = stringResource(R.string.idle_title),
-            fontFamily = Serif,
-            fontSize = 40.sp,
-            lineHeight = 46.sp,
-            color = Paper,
+            style = MaterialTheme.typography.headlineMedium,
+            textAlign = TextAlign.Center,
         )
-        FlowRow(
-            Modifier.padding(top = 36.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        Text(
+            text = stringResource(R.string.idle_body),
+            modifier = Modifier.padding(top = 8.dp),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Button(
+            onClick = onStart,
+            modifier = Modifier
+                .padding(top = 24.dp)
+                .fillMaxWidth(),
         ) {
-            Goals.forEach { goal ->
-                QuietChip("${goal}h", selected = goal == hours) { hours = goal }
-            }
+            Text(stringResource(R.string.start))
         }
-        Spacer(Modifier.height(28.dp))
-        PaperButton(stringResource(R.string.start)) { onStart(hours) }
-        Footer()
+        OnDeviceNote(Modifier.padding(top = 24.dp))
     }
 }
 
@@ -203,271 +250,222 @@ private fun IdleFast(onStart: (Int) -> Unit) {
 private fun RunningFast(
     fast: FastRecord,
     sips: List<SipRecord>,
+    dry: List<DryInterval>,
     now: Long,
+    onStartDry: () -> Unit,
+    onEndDry: () -> Unit,
     onWater: (Int) -> Unit,
-    onEnd: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val elapsed = FastMath.elapsedMillis(fast.startedAt, now)
-    val sipTimes = sips.map { it.at }
-    val dry = FastMath.currentDryMillis(fast.startedAt, now, sipTimes)
-    val longest = FastMath.longestDryMillis(fast.startedAt, now, sipTimes)
-    val fraction = (elapsed.toFloat() / fast.goalMillis.toFloat()).coerceIn(0f, 1f)
-    val goalHours = (fast.goalMillis / 3_600_000L).toInt()
-    val past = elapsed >= fast.goalMillis
-    var confirming by rememberSaveable { mutableStateOf(false) }
-    val spoken = stringResource(R.string.elapsed) + " " + FastMath.spokenElapsed(elapsed)
+    val dryNow = FastMath.currentDryMillis(dry, now)
+    val longest = FastMath.longestDryMillis(dry, now)
+    val drying = dry.any { it.endedAt == null }
+    val spoken = stringResource(R.string.elapsed) + ", " + FastMath.spokenElapsed(elapsed)
+    val timer = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum")
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(
+        modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 8.dp),
+    ) {
         Text(
-            text = stringResource(R.string.elapsed).uppercase(),
-            fontFamily = Sans,
-            fontSize = 11.sp,
-            letterSpacing = 2.2.sp,
-            color = Faint,
+            text = stringResource(R.string.elapsed),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
             text = FastMath.formatElapsed(elapsed),
             modifier = Modifier
-                .padding(top = 6.dp)
+                .padding(top = 4.dp)
                 .clearAndSetSemantics { contentDescription = spoken },
-            style = TextStyle(
-                fontFamily = Serif,
-                fontSize = 68.sp,
-                letterSpacing = (-1).sp,
-                color = Paper,
-                fontFeatureSettings = "tnum",
-            ),
+            style = timer,
         )
-        Box(
-            Modifier
-                .padding(top = 18.dp)
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(Line),
-        ) {
-            Box(
-                Modifier
-                    .fillMaxWidth(fraction)
-                    .fillMaxHeight()
-                    .background(Apricot),
-            )
-        }
         Text(
-            text = stringResource(if (past) R.string.past_goal else R.string.goal_label, goalHours),
-            modifier = Modifier.padding(top = 8.dp),
-            fontFamily = Sans,
-            fontSize = 13.sp,
-            color = if (past) Apricot else Dim,
+            text = stringResource(R.string.started_at, FastMath.formatClock(fast.startedAt)),
+            modifier = Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(32.dp))
-        Stat(stringResource(R.string.dry_now), FastMath.formatElapsed(dry), Moss)
-        Hairline()
-        Stat(stringResource(R.string.longest_dry), FastMath.formatHoursMinutes(longest), Paper)
-        Hairline()
-        Stat(stringResource(R.string.water), stringResource(R.string.milliliters, sips.sumOf { it.milliliters }), Water)
-        Text(
-            text = stringResource(R.string.water_hint),
-            modifier = Modifier.padding(top = 14.dp),
-            fontFamily = Sans,
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
-            color = Faint,
-        )
-        FlowRow(
-            Modifier.padding(top = 18.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Drinks.forEach { ml ->
-                QuietChip(stringResource(R.string.milliliters, ml), selected = false) { onWater(ml) }
-            }
-        }
-        if (sips.isNotEmpty()) {
-            Column(Modifier.padding(top = 22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                sips.takeLast(4).asReversed().forEach { sip ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(FastMath.formatClock(sip.at), fontFamily = Sans, fontSize = 13.sp, color = Faint)
-                        Text(
-                            stringResource(R.string.milliliters, sip.milliliters),
-                            fontFamily = Sans,
-                            fontSize = 13.sp,
-                            color = Dim,
-                        )
+        Card(Modifier.padding(top = 16.dp).fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text(
+                    text = stringResource(if (drying) R.string.dry_title else R.string.not_dry),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                if (drying) {
+                    Text(
+                        text = FastMath.formatElapsed(dryNow),
+                        modifier = Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.dry_body),
+                        modifier = Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (longest > 0L) {
+                    Text(
+                        text = stringResource(R.string.longest_dry, FastMath.formatHoursMinutes(longest)),
+                        modifier = Modifier.padding(top = 8.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (drying) {
+                    OutlinedButton(
+                        onClick = onEndDry,
+                        modifier = Modifier.padding(top = 12.dp).fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.end_dry))
+                    }
+                } else {
+                    Button(
+                        onClick = onStartDry,
+                        modifier = Modifier.padding(top = 12.dp).fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.start_dry))
                     }
                 }
             }
         }
-        Spacer(Modifier.height(36.dp))
-        if (confirming) {
-            Text(
-                stringResource(R.string.end_confirm),
-                fontFamily = Serif,
-                fontSize = 22.sp,
-                color = Paper,
-            )
-            Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                Text(
-                    stringResource(R.string.keep_going),
-                    modifier = Modifier.quietClick { confirming = false },
-                    fontFamily = Sans,
-                    fontSize = 15.sp,
-                    color = Paper,
-                )
-                Text(
-                    stringResource(R.string.end_yes),
-                    modifier = Modifier.quietClick {
-                        confirming = false
-                        onEnd()
-                    },
-                    fontFamily = Sans,
-                    fontSize = 15.sp,
-                    color = Apricot,
-                )
+        Text(
+            text = stringResource(R.string.water),
+            modifier = Modifier.padding(top = 24.dp),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(
+            text = stringResource(R.string.water_hint),
+            modifier = Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            Modifier.padding(top = 12.dp).fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Drinks.forEach { ml ->
+                FilledTonalButton(
+                    onClick = { onWater(ml) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.milliliters, ml))
+                }
             }
-        } else {
-            Text(
-                stringResource(R.string.end_fast),
-                modifier = Modifier.quietClick { confirming = true },
-                fontFamily = Sans,
-                fontSize = 15.sp,
-                color = Faint,
+        }
+        sips.takeLast(4).asReversed().forEach { sip ->
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.milliliters, sip.milliliters)) },
+                supportingContent = { Text(FastMath.formatClock(sip.at)) },
             )
         }
-        Footer()
+        OnDeviceNote(Modifier.padding(top = 16.dp, bottom = 8.dp))
     }
 }
 
 @Composable
-private fun WeightScreen(weights: List<WeightRecord>, onSave: (Int) -> Unit) {
+private fun WeightScreen(
+    weights: List<WeightRecord>,
+    onSave: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var text by rememberSaveable { mutableStateOf("") }
     val grams = FastMath.parseKilogramsToGrams(text)
     Column(
-        Modifier
-            .fillMaxSize()
+        modifier
             .verticalScroll(rememberScrollState())
-            .imePadding(),
+            .imePadding()
+            .padding(horizontal = 16.dp),
     ) {
         Text(
-            stringResource(R.string.latest).uppercase(),
-            fontFamily = Sans,
-            fontSize = 11.sp,
-            letterSpacing = 2.2.sp,
-            color = Faint,
+            text = stringResource(R.string.latest),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (weights.isEmpty()) {
             Text(
-                stringResource(R.string.no_weight),
-                modifier = Modifier.padding(top = 12.dp),
-                fontFamily = Serif,
-                fontSize = 36.sp,
-                color = Paper,
+                text = stringResource(R.string.no_weight),
+                modifier = Modifier.padding(top = 8.dp),
+                style = MaterialTheme.typography.headlineSmall,
             )
         } else {
             val latest = weights.last()
-            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Bottom) {
-                Text(
-                    FastMath.formatKilograms(latest.grams),
-                    style = TextStyle(
-                        fontFamily = Serif,
-                        fontSize = 64.sp,
-                        color = Paper,
-                        fontFeatureSettings = "tnum",
-                    ),
-                )
-                Text(
-                    stringResource(R.string.kg_unit),
-                    modifier = Modifier.padding(start = 8.dp, bottom = 10.dp),
-                    fontFamily = Sans,
-                    fontSize = 16.sp,
-                    color = Dim,
-                )
-            }
             Text(
-                FastMath.formatDay(latest.at),
+                text = stringResource(R.string.kg_unit).let { unit ->
+                    "${FastMath.formatKilograms(latest.grams)} $unit"
+                },
                 modifier = Modifier.padding(top = 4.dp),
-                fontFamily = Sans,
-                fontSize = 13.sp,
-                color = Faint,
+                style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+            )
+            Text(
+                text = FastMath.formatDay(latest.at),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         if (weights.size >= 2) {
+            val line = MaterialTheme.colorScheme.primary
             Sparkline(
                 weights.map { it.grams },
+                line,
                 Modifier
-                    .padding(top = 28.dp)
+                    .padding(top = 16.dp)
                     .fillMaxWidth()
                     .height(96.dp),
             )
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(FastMath.formatKilograms(weights.first().grams), fontFamily = Sans, fontSize = 12.sp, color = Faint)
-                Text(FastMath.formatKilograms(weights.last().grams), fontFamily = Sans, fontSize = 12.sp, color = Faint)
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    FastMath.formatKilograms(weights.first().grams),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    FastMath.formatKilograms(weights.last().grams),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
-        Spacer(Modifier.height(36.dp))
-        Text(
-            stringResource(R.string.weight_hint).uppercase(),
-            fontFamily = Sans,
-            fontSize = 11.sp,
-            letterSpacing = 2.2.sp,
-            color = Faint,
+        OutlinedTextField(
+            value = text,
+            onValueChange = { next ->
+                if (next.length <= 6 && next.all { it.isDigit() || it == '.' || it == ',' }) text = next
+            },
+            modifier = Modifier
+                .padding(top = 24.dp)
+                .fillMaxWidth(),
+            label = { Text(stringResource(R.string.weight_hint)) },
+            suffix = { Text(stringResource(R.string.kg_unit)) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            singleLine = true,
         )
-        Row(
-            Modifier.padding(top = 10.dp).fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+        Button(
+            onClick = {
+                if (grams != null) {
+                    onSave(grams)
+                    text = ""
+                }
+            },
+            enabled = grams != null,
+            modifier = Modifier.padding(top = 16.dp),
         ) {
-            BasicTextField(
-                value = text,
-                onValueChange = { next ->
-                    if (next.length <= 6 && next.all { it.isDigit() || it == '.' || it == ',' }) text = next
-                },
-                modifier = Modifier.weight(1f),
-                textStyle = TextStyle(
-                    fontFamily = Serif,
-                    fontSize = 32.sp,
-                    color = Paper,
-                ),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                cursorBrush = SolidColor(Apricot),
-                singleLine = true,
-                decorationBox = { inner ->
-                    Column {
-                        Box {
-                            if (text.isEmpty()) {
-                                Text("0.0", fontFamily = Serif, fontSize = 32.sp, color = Faint)
-                            }
-                            inner()
-                        }
-                        Box(
-                            Modifier
-                                .padding(top = 6.dp)
-                                .fillMaxWidth()
-                                .height(1.dp)
-                                .background(Line),
-                        )
-                    }
-                },
-            )
-            Text(
-                stringResource(R.string.save_weight),
-                modifier = Modifier
-                    .padding(start = 18.dp)
-                    .quietClick(enabled = grams != null) {
-                        if (grams != null) {
-                            onSave(grams)
-                            text = ""
-                        }
-                    },
-                fontFamily = Sans,
-                fontSize = 16.sp,
-                color = if (grams != null) Apricot else Faint,
-            )
+            Text(stringResource(R.string.save_weight))
         }
-        Footer()
+        OnDeviceNote(Modifier.padding(top = 24.dp, bottom = 16.dp))
     }
 }
 
 @Composable
-private fun Sparkline(grams: List<Int>, modifier: Modifier) {
+private fun Sparkline(
+    grams: List<Int>,
+    color: androidx.compose.ui.graphics.Color,
+    modifier: Modifier,
+) {
     Canvas(modifier) {
         val min = grams.min().toFloat()
         val max = grams.max().toFloat()
@@ -485,209 +483,193 @@ private fun Sparkline(grams: List<Int>, modifier: Modifier) {
         }
         drawPath(
             path = path,
-            color = Apricot,
-            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round),
+            color = color,
+            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
         )
         val last = grams.last().toFloat()
-        val lastX = size.width
-        val lastY = if (max == min) size.height / 2f else size.height - pad - ((last - min) / span) * (size.height - pad * 2f)
-        drawCircle(color = Apricot, radius = 2.5.dp.toPx(), center = Offset(lastX, lastY))
-    }
-}
-
-@Composable
-private fun LogScreen(history: List<FastSummary>) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        if (history.isEmpty()) {
-            Text(
-                stringResource(R.string.history_empty),
-                fontFamily = Serif,
-                fontSize = 32.sp,
-                lineHeight = 38.sp,
-                color = Paper,
-            )
+        val lastY = if (max == min) {
+            size.height / 2f
         } else {
-            history.forEachIndexed { index, fast ->
-                if (index > 0) Hairline()
-                Column(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
-                    Text(FastMath.formatDay(fast.endedAt), fontFamily = Sans, fontSize = 13.sp, color = Faint)
-                    Text(
-                        FastMath.formatElapsed(FastMath.elapsedMillis(fast.startedAt, fast.endedAt)),
-                        modifier = Modifier.padding(top = 4.dp),
-                        style = TextStyle(
-                            fontFamily = Serif,
-                            fontSize = 28.sp,
-                            color = Paper,
-                            fontFeatureSettings = "tnum",
-                        ),
-                    )
-                    val detail = if (fast.totalMl > 0) {
-                        stringResource(
-                            R.string.dry_and_water,
-                            FastMath.formatHoursMinutes(fast.longestDryMillis),
-                            fast.totalMl,
-                        )
-                    } else {
-                        stringResource(R.string.dry_only, FastMath.formatHoursMinutes(fast.longestDryMillis))
-                    }
-                    Text(
-                        detail,
-                        modifier = Modifier.padding(top = 4.dp),
-                        fontFamily = Sans,
-                        fontSize = 13.sp,
-                        color = Dim,
-                    )
-                }
-            }
+            size.height - pad - ((last - min) / span) * (size.height - pad * 2f)
         }
-        Footer()
+        drawCircle(color = color, radius = 3.dp.toPx(), center = Offset(size.width, lastY))
     }
 }
 
 @Composable
-private fun Stat(label: String, value: String, valueColor: androidx.compose.ui.graphics.Color) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 11.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        Text(label, fontFamily = Sans, fontSize = 15.sp, color = Dim)
-        Text(
-            value,
-            style = TextStyle(
-                fontFamily = Serif,
-                fontSize = 22.sp,
-                color = valueColor,
-                fontFeatureSettings = "tnum",
-            ),
+private fun LogScreen(history: List<FastSummary>, modifier: Modifier = Modifier) {
+    if (history.isEmpty()) {
+        Column(
+            modifier.padding(horizontal = 24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = stringResource(R.string.history_empty),
+                style = MaterialTheme.typography.headlineSmall,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(R.string.history_empty_body),
+                modifier = Modifier.padding(top = 8.dp),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            OnDeviceNote(Modifier.padding(top = 24.dp))
+        }
+        return
+    }
+    Column(modifier.verticalScroll(rememberScrollState())) {
+        history.forEachIndexed { index, fast ->
+            if (index > 0) HorizontalDivider()
+            val detail = logDetail(fast)
+            ListItem(
+                overlineContent = { Text(FastMath.formatDay(fast.endedAt)) },
+                headlineContent = {
+                    Text(
+                        text = FastMath.formatElapsed(FastMath.elapsedMillis(fast.startedAt, fast.endedAt)),
+                        style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                    )
+                },
+                supportingContent = { Text(detail) },
+            )
+        }
+        OnDeviceNote(Modifier.padding(16.dp))
+    }
+}
+
+@Composable
+private fun logDetail(fast: FastSummary): String {
+    val dry = if (fast.longestDryMillis > 0L) {
+        stringResource(R.string.log_dry, FastMath.formatHoursMinutes(fast.longestDryMillis))
+    } else {
+        stringResource(R.string.log_no_dry)
+    }
+    return if (fast.totalMl > 0) {
+        dry + " · " + stringResource(R.string.log_water, fast.totalMl)
+    } else {
+        dry
+    }
+}
+
+@Composable
+private fun OnDeviceNote(modifier: Modifier = Modifier) {
+    Text(
+        text = stringResource(R.string.on_device),
+        modifier = modifier,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+private fun IdlePreview() {
+    FallowTheme {
+        FallowScaffold(
+            dest = Dest.Today,
+            snapshot = FallowSnapshot(true, null, emptyList(), emptyList(), emptyList(), emptyList()),
+            now = 0L,
+            onDest = {},
+            onStart = {},
+            onStartDry = {},
+            onEndDry = {},
+            onWater = {},
+            onEnd = {},
+            onWeight = {},
         )
     }
 }
 
-@Composable
-private fun Hairline() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
-}
-
-@Composable
-private fun QuietChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        text = label,
-        modifier = Modifier
-            .border(1.dp, if (selected) Apricot else Line)
-            .quietClick(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        fontFamily = Sans,
-        fontSize = 14.sp,
-        color = if (selected) Paper else Dim,
-    )
-}
-
-@Composable
-private fun PaperButton(label: String, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(52.dp)
-            .background(Paper)
-            .quietClick(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, fontFamily = Sans, fontSize = 16.sp, color = Ink)
-    }
-}
-
-@Composable
-private fun Footer() {
-    Text(
-        text = stringResource(R.string.on_device),
-        modifier = Modifier.padding(top = 48.dp, bottom = 28.dp),
-        fontFamily = Sans,
-        fontSize = 12.sp,
-        lineHeight = 17.sp,
-        color = Faint,
-    )
-}
-
-@Composable
-private fun Modifier.quietClick(enabled: Boolean = true, onClick: () -> Unit): Modifier {
-    val source = remember { MutableInteractionSource() }
-    return clickable(
-        interactionSource = source,
-        indication = null,
-        enabled = enabled,
-        onClick = onClick,
-    )
-}
-
-@Preview(showBackground = true, backgroundColor = 0xFF12110F, widthDp = 390, heightDp = 844)
-@Composable
-private fun IdlePreview() {
-    PreviewFrame {
-        Masthead(Dest.Today) {}
-        IdleFast {}
-    }
-}
-
-@Preview(showBackground = true, backgroundColor = 0xFF12110F, widthDp = 390, heightDp = 844)
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 private fun RunningPreview() {
     val start = 1_700_000_000_000L
-    PreviewFrame {
-        Masthead(Dest.Today) {}
-        RunningFast(
-            fast = FastRecord(1, start, 16 * 3_600_000L),
-            sips = listOf(SipRecord(start + 4 * 3_600_000L, 250)),
+    FallowTheme {
+        FallowScaffold(
+            dest = Dest.Today,
+            snapshot = FallowSnapshot(
+                ready = true,
+                active = FastRecord(1, start, 0L),
+                sips = listOf(SipRecord(start + 4 * 3_600_000L, 250)),
+                dry = listOf(
+                    DryInterval(start, start + 3 * 3_600_000L),
+                    DryInterval(start + 10 * 3_600_000L, null),
+                ),
+                history = emptyList(),
+                weights = emptyList(),
+            ),
             now = start + 14 * 3_600_000L + 22 * 60_000L,
+            onDest = {},
+            onStart = {},
+            onStartDry = {},
+            onEndDry = {},
             onWater = {},
             onEnd = {},
+            onWeight = {},
         )
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF12110F, widthDp = 390, heightDp = 844)
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 private fun WeightPreview() {
     val start = 1_700_000_000_000L
-    PreviewFrame {
-        Masthead(Dest.Weight) {}
-        WeightScreen(
-            weights = listOf(
-                WeightRecord(start, 73_200),
-                WeightRecord(start + 86_400_000L, 72_600),
-                WeightRecord(start + 2 * 86_400_000L, 72_400),
+    FallowTheme {
+        FallowScaffold(
+            dest = Dest.Weight,
+            snapshot = FallowSnapshot(
+                ready = true,
+                active = null,
+                sips = emptyList(),
+                dry = emptyList(),
+                history = emptyList(),
+                weights = listOf(
+                    WeightRecord(start, 73_200),
+                    WeightRecord(start + 86_400_000L, 72_600),
+                    WeightRecord(start + 2 * 86_400_000L, 72_400),
+                ),
             ),
-            onSave = {},
+            now = start,
+            onDest = {},
+            onStart = {},
+            onStartDry = {},
+            onEndDry = {},
+            onWater = {},
+            onEnd = {},
+            onWeight = {},
         )
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF12110F, widthDp = 390, heightDp = 844)
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 private fun LogPreview() {
     val end = 1_700_200_000_000L
-    PreviewFrame {
-        Masthead(Dest.Log) {}
-        LogScreen(
-            history = listOf(
-                FastSummary(1, end - 18 * 3_600_000L, end, 18 * 3_600_000L, 500, 16 * 3_600_000L),
-                FastSummary(2, end - 40 * 3_600_000L, end - 22 * 3_600_000L, 16 * 3_600_000L, 0, 18 * 3_600_000L),
-            ),
-        )
-    }
-}
-
-@Composable
-private fun PreviewFrame(content: @Composable () -> Unit) {
     FallowTheme {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .background(Ink)
-                .padding(horizontal = 28.dp)
-                .padding(top = 24.dp),
-        ) {
-            content()
-        }
+        FallowScaffold(
+            dest = Dest.Log,
+            snapshot = FallowSnapshot(
+                ready = true,
+                active = null,
+                sips = emptyList(),
+                dry = emptyList(),
+                history = listOf(
+                    FastSummary(1, end - 18 * 3_600_000L, end, 0L, 500, 3 * 3_600_000L),
+                    FastSummary(2, end - 40 * 3_600_000L, end - 22 * 3_600_000L, 0L, 0, 0L),
+                ),
+                weights = emptyList(),
+            ),
+            now = end,
+            onDest = {},
+            onStart = {},
+            onStartDry = {},
+            onEndDry = {},
+            onWater = {},
+            onEnd = {},
+            onWeight = {},
+        )
     }
 }

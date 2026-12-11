@@ -9,22 +9,20 @@ import kotlin.math.roundToInt
 object FastMath {
     fun elapsedMillis(start: Long, end: Long): Long = (end - start).coerceAtLeast(0L)
 
-    fun currentDryMillis(start: Long, now: Long, sipTimes: List<Long>): Long {
-        val end = maxOf(now, start)
-        val anchor = sipTimes.filter { it in start..end }.maxOrNull() ?: start
-        return (end - anchor).coerceAtLeast(0L)
+    /** An open interval has a null end. Dry time is only what the user started. */
+    fun currentDryMillis(intervals: List<DryInterval>, now: Long): Long {
+        val open = intervals.lastOrNull { it.endedAt == null } ?: return 0L
+        return (now - open.startedAt).coerceAtLeast(0L)
     }
 
-    fun longestDryMillis(start: Long, end: Long, sipTimes: List<Long>): Long {
-        if (end <= start) return 0L
-        val cuts = sipTimes.filter { it in start until end }.distinct().sorted()
+    fun longestDryMillis(intervals: List<DryInterval>, endCap: Long): Long {
         var longest = 0L
-        var cursor = start
-        for (cut in cuts) {
-            longest = maxOf(longest, cut - cursor)
-            cursor = cut
+        for (interval in intervals) {
+            val end = minOf(interval.endedAt ?: endCap, endCap)
+            if (end > interval.startedAt) {
+                longest = maxOf(longest, end - interval.startedAt)
+            }
         }
-        longest = maxOf(longest, end - cursor)
         return longest
     }
 

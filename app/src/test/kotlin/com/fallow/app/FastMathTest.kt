@@ -8,29 +8,40 @@ class FastMathTest {
     private val hour = 3_600_000L
 
     @Test
-    fun dryFastWithNoWaterIsTheWholeFast() {
-        val start = 0L
+    fun noDryIntervalMeansNotDry() {
         val now = 14 * hour
-        assertEquals(now, FastMath.currentDryMillis(start, now, emptyList()))
-        assertEquals(now, FastMath.longestDryMillis(start, now, emptyList()))
+        assertEquals(0L, FastMath.currentDryMillis(emptyList(), now))
+        assertEquals(0L, FastMath.longestDryMillis(emptyList(), now))
     }
 
     @Test
-    fun waterEndsTheCurrentDryStretchAndKeepsTheEarlierOne() {
-        val start = 0L
-        val sip = 10 * hour
-        val now = 12 * hour
-        assertEquals(2 * hour, FastMath.currentDryMillis(start, now, listOf(sip)))
-        assertEquals(10 * hour, FastMath.longestDryMillis(start, now, listOf(sip)))
+    fun openDryIntervalCountsUntilNow() {
+        val intervals = listOf(DryInterval(2 * hour, null))
+        val now = 10 * hour
+        assertEquals(8 * hour, FastMath.currentDryMillis(intervals, now))
+        assertEquals(8 * hour, FastMath.longestDryMillis(intervals, now))
     }
 
     @Test
-    fun sipsOutsideTheFastAreIgnored() {
-        val start = 5 * hour
-        val now = 8 * hour
-        val sips = listOf(hour, 6 * hour, 20 * hour)
-        assertEquals(2 * hour, FastMath.currentDryMillis(start, now, sips))
-        assertEquals(2 * hour, FastMath.longestDryMillis(start, now, sips))
+    fun longestClosedIntervalWinsAndAFinishedDryHasNoCurrentTime() {
+        val intervals = listOf(
+            DryInterval(0L, 5 * hour),
+            DryInterval(6 * hour, 8 * hour),
+        )
+        val now = 10 * hour
+        assertEquals(0L, FastMath.currentDryMillis(intervals, now))
+        assertEquals(5 * hour, FastMath.longestDryMillis(intervals, now))
+    }
+
+    @Test
+    fun openIntervalAfterALongerStretchShowsOnlyTheOpenOneAsCurrent() {
+        val intervals = listOf(
+            DryInterval(0L, 5 * hour),
+            DryInterval(9 * hour, null),
+        )
+        val now = 10 * hour
+        assertEquals(hour, FastMath.currentDryMillis(intervals, now))
+        assertEquals(5 * hour, FastMath.longestDryMillis(intervals, now))
     }
 
     @Test

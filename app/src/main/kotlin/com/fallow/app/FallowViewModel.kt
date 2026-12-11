@@ -8,11 +8,13 @@ class FallowViewModel(app: Application) : AndroidViewModel(app) {
 
     val state = repository.state
 
-    fun startFast(hours: Int) {
-        repository.startFast(hours * 3_600_000L)
-    }
+    fun startFast() = repository.startFast()
 
     fun endFast() = repository.endFast()
+
+    fun startDry() = repository.startDry()
+
+    fun endDry() = repository.endDry()
 
     fun addWater(milliliters: Int) = repository.addWater(milliliters)
 

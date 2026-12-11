@@ -19,12 +19,20 @@ class FallowRepository(context: Context) {
         submit {}
     }
 
-    fun startFast(goalMillis: Long) {
-        submit { db.startFast(System.currentTimeMillis(), goalMillis) }
+    fun startFast() {
+        submit { db.startFast(System.currentTimeMillis()) }
     }
 
     fun endFast() {
         submit { db.endFast(System.currentTimeMillis()) }
+    }
+
+    fun startDry() {
+        submit { db.startDry(System.currentTimeMillis()) }
+    }
+
+    fun endDry() {
+        submit { db.endDry(System.currentTimeMillis()) }
     }
 
     fun addWater(milliliters: Int) {

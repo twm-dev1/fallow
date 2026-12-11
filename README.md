@@ -1,6 +1,6 @@
 # Fallow
 
-A local fasting tracker. It records fasts, water, and weight on the phone and never asks for a network permission.
+A local fasting tracker. Start a fast with no set length, start and stop a dry fast inside it, and record water and weight on the phone. The app has no network permission.
 
 Elapsed time is the difference between two timestamps. The screen updates once a second only while Today is open and a fast is running. Nothing is scheduled in the background.
 
@@ -26,5 +26,3 @@ The same pair is in `appverifier.txt`. The private key stays on the machine that
 ## Build
 
 The Android SDK path belongs in `local.properties` (`sdk.dir=...`). The release keystore is `$HOME/.android/fallow-release.jks`, with the store password in `$HOME/.android/fallow-release.password`. When both files are present, `./gradlew :app:assembleRelease` signs the release APK with alias `fallow`.
-
-Instrument Sans and Instrument Serif are included under the SIL Open Font License. The license texts are in `app/src/main/assets/licenses/`.
