@@ -1,5 +1,8 @@
 package com.fallow.app
 
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -35,6 +38,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -53,6 +57,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -65,6 +70,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import java.util.Calendar
 
 private enum class Dest(val label: Int, val icon: ImageVector) {
     Today(R.string.nav_today, Icons.Filled.Timer),
@@ -76,21 +82,34 @@ private enum class Dest(val label: Int, val icon: ImageVector) {
 fun FallowApp(model: FallowViewModel) {
     val snapshot by model.state.collectAsStateWithLifecycle()
     val unit by model.weightUnit.collectAsStateWithLifecycle()
+    val theme by model.themeMode.collectAsStateWithLifecycle()
     var dest by rememberSaveable { mutableStateOf(Dest.Today) }
     val now = rememberNow(running = dest == Dest.Today && snapshot.active != null)
-    FallowTheme {
+    FallowTheme(theme) {
         FallowScaffold(
             dest = dest,
             snapshot = snapshot,
             now = now,
             unit = unit,
+            theme = theme,
             onDest = { dest = it },
             onStart = model::startFast,
             onStartDry = model::startDry,
             onEndDry = model::endDry,
             onEnd = model::endFast,
+            onEditStart = { at ->
+                val ok = FastMath.isValidActiveStart(
+                    at,
+                    System.currentTimeMillis(),
+                    snapshot.history.map { it.startedAt to it.endedAt },
+                )
+                if (ok) model.setFastStart(at)
+                ok
+            },
             onWeight = model::addWeight,
+            onAddPast = model::addPastFast,
             onUnit = model::setWeightUnit,
+            onTheme = model::setThemeMode,
         )
     }
 }
@@ -125,13 +144,17 @@ private fun FallowScaffold(
     snapshot: FallowSnapshot,
     now: Long,
     unit: WeightUnit,
+    theme: ThemeMode,
     onDest: (Dest) -> Unit,
     onStart: () -> Unit,
     onStartDry: () -> Unit,
     onEndDry: () -> Unit,
     onEnd: () -> Unit,
-    onWeight: (Int) -> Unit,
+    onEditStart: (Long) -> Boolean,
+    onWeight: (Int, Long) -> Unit,
+    onAddPast: (Long, Long, Long?, Long?) -> Unit,
     onUnit: (WeightUnit) -> Unit,
+    onTheme: (ThemeMode) -> Unit,
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -177,12 +200,18 @@ private fun FallowScaffold(
                                 now = now,
                                 onStartDry = onStartDry,
                                 onEndDry = onEndDry,
+                                onEditStart = onEditStart,
                                 modifier = Modifier.weight(1f),
                             )
                         }
                     }
                     Dest.Weight -> WeightScreen(snapshot.weights, unit, onWeight, Modifier.weight(1f))
-                    Dest.Log -> LogScreen(snapshot.history, Modifier.weight(1f))
+                    Dest.Log -> LogScreen(
+                        history = snapshot.history,
+                        occupied = occupiedRanges(snapshot, System.currentTimeMillis()),
+                        onAddPast = onAddPast,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             } else {
                 Spacer(Modifier.weight(1f))
@@ -229,7 +258,7 @@ private fun FallowScaffold(
         )
     }
     if (showSettings) {
-        UnitsDialog(unit, onUnit) { showSettings = false }
+        SettingsDialog(unit, theme, onUnit, onTheme) { showSettings = false }
     }
 }
 
@@ -270,8 +299,11 @@ private fun RunningFast(
     now: Long,
     onStartDry: () -> Unit,
     onEndDry: () -> Unit,
+    onEditStart: (Long) -> Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    var startRejected by rememberSaveable { mutableStateOf(false) }
     val elapsed = FastMath.elapsedMillis(fast.startedAt, now)
     val dryNow = FastMath.currentDryMillis(dry, now)
     val longest = FastMath.longestDryMillis(dry, now)
@@ -297,12 +329,23 @@ private fun RunningFast(
                 .clearAndSetSemantics { contentDescription = spoken },
             style = timer,
         )
-        Text(
-            text = stringResource(R.string.started_at, FastMath.formatClock(fast.startedAt)),
+        TextButton(
+            onClick = {
+                pickDateTime(context, fast.startedAt) { picked ->
+                    startRejected = !onEditStart(picked)
+                }
+            },
             modifier = Modifier.padding(top = 4.dp),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        ) {
+            Text(stringResource(R.string.started_at, FastMath.formatDateTime(fast.startedAt)))
+        }
+        if (startRejected) {
+            Text(
+                text = stringResource(R.string.start_invalid),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         Card(Modifier.padding(top = 16.dp).fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Text(
@@ -356,10 +399,12 @@ private fun RunningFast(
 private fun WeightScreen(
     weights: List<WeightRecord>,
     unit: WeightUnit,
-    onSave: (Int) -> Unit,
+    onSave: (Int, Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     var text by rememberSaveable { mutableStateOf("") }
+    var whenAt by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
     val grams = FastMath.parseWeightToGrams(text, unit)
     val unitLabel = stringResource(if (unit == WeightUnit.Imperial) R.string.unit_lb else R.string.unit_kg)
     val fieldLabel = stringResource(if (unit == WeightUnit.Imperial) R.string.weight_lb else R.string.weight_kg)
@@ -416,14 +461,23 @@ private fun WeightScreen(
                 )
             }
         }
+        Text(
+            text = stringResource(R.string.when_label),
+            modifier = Modifier.padding(top = 24.dp),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(
+            onClick = { pickDateTime(context, whenAt) { whenAt = it } },
+        ) {
+            Text(FastMath.formatDateTime(whenAt))
+        }
         OutlinedTextField(
             value = text,
             onValueChange = { next ->
                 if (next.length <= 6 && next.all { it.isDigit() || it == '.' || it == ',' }) text = next
             },
-            modifier = Modifier
-                .padding(top = 24.dp)
-                .fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
             label = { Text(fieldLabel) },
             suffix = { Text(unitLabel) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -432,8 +486,9 @@ private fun WeightScreen(
         Button(
             onClick = {
                 if (grams != null) {
-                    onSave(grams)
+                    onSave(grams, whenAt)
                     text = ""
+                    whenAt = System.currentTimeMillis()
                 }
             },
             enabled = grams != null,
@@ -481,74 +536,128 @@ private fun Sparkline(
 }
 
 @Composable
-private fun LogScreen(history: List<FastSummary>, modifier: Modifier = Modifier) {
-    if (history.isEmpty()) {
-        Column(
-            modifier.padding(horizontal = 24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = stringResource(R.string.history_empty),
-                style = MaterialTheme.typography.headlineSmall,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = stringResource(R.string.history_empty_body),
-                modifier = Modifier.padding(top = 8.dp),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
-        return
-    }
-    Column(modifier.verticalScroll(rememberScrollState())) {
-        history.forEachIndexed { index, fast ->
-            if (index > 0) HorizontalDivider()
-            val detail = if (fast.longestDryMillis > 0L) {
-                stringResource(R.string.log_dry, FastMath.formatHoursMinutes(fast.longestDryMillis))
-            } else {
-                stringResource(R.string.log_no_dry)
+private fun LogScreen(
+    history: List<FastSummary>,
+    occupied: List<Pair<Long, Long>>,
+    onAddPast: (Long, Long, Long?, Long?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var adding by rememberSaveable { mutableStateOf(false) }
+    Column(modifier) {
+        if (history.isEmpty()) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(horizontal = 24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = stringResource(R.string.history_empty),
+                    style = MaterialTheme.typography.headlineSmall,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = stringResource(R.string.history_empty_body),
+                    modifier = Modifier.padding(top = 8.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
             }
-            ListItem(
-                overlineContent = { Text(FastMath.formatDay(fast.endedAt)) },
-                headlineContent = {
-                    Text(
-                        text = FastMath.formatElapsed(FastMath.elapsedMillis(fast.startedAt, fast.endedAt)),
-                        style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+        } else {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                history.forEachIndexed { index, fast ->
+                    if (index > 0) HorizontalDivider()
+                    val detail = if (fast.longestDryMillis > 0L) {
+                        stringResource(R.string.log_dry, FastMath.formatHoursMinutes(fast.longestDryMillis))
+                    } else {
+                        stringResource(R.string.log_no_dry)
+                    }
+                    ListItem(
+                        overlineContent = {
+                            Text(stringResource(R.string.started_at, FastMath.formatDateTime(fast.startedAt)))
+                        },
+                        headlineContent = {
+                            Text(
+                                text = FastMath.formatElapsed(FastMath.elapsedMillis(fast.startedAt, fast.endedAt)),
+                                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                            )
+                        },
+                        supportingContent = {
+                            Text(
+                                stringResource(R.string.ended_at, FastMath.formatDateTime(fast.endedAt)) +
+                                    " · " + detail,
+                            )
+                        },
                     )
-                },
-                supportingContent = { Text(detail) },
-            )
+                }
+            }
         }
+        Button(
+            onClick = { adding = true },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+        ) {
+            Text(stringResource(R.string.add_fast))
+        }
+    }
+    if (adding) {
+        PastFastDialog(
+            occupied = occupied,
+            onSave = { start, end, dryStart, dryEnd ->
+                onAddPast(start, end, dryStart, dryEnd)
+                adding = false
+            },
+            onDismiss = { adding = false },
+        )
     }
 }
 
 @Composable
-private fun UnitsDialog(unit: WeightUnit, onUnit: (WeightUnit) -> Unit, onDismiss: () -> Unit) {
+private fun SettingsDialog(
+    unit: WeightUnit,
+    theme: ThemeMode,
+    onUnit: (WeightUnit) -> Unit,
+    onTheme: (ThemeMode) -> Unit,
+    onDismiss: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    text = stringResource(R.string.units),
+                    text = stringResource(R.string.theme),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                UnitChoice(
-                    title = R.string.unit_metric,
-                    detail = R.string.unit_metric_detail,
-                    selected = unit == WeightUnit.Metric,
-                    onClick = { onUnit(WeightUnit.Metric) },
+                SettingsChoice(R.string.theme_system, R.string.theme_system_detail, theme == ThemeMode.System) {
+                    onTheme(ThemeMode.System)
+                }
+                SettingsChoice(R.string.theme_light, R.string.theme_light_detail, theme == ThemeMode.Light) {
+                    onTheme(ThemeMode.Light)
+                }
+                SettingsChoice(R.string.theme_dark, R.string.theme_dark_detail, theme == ThemeMode.Dark) {
+                    onTheme(ThemeMode.Dark)
+                }
+                Text(
+                    text = stringResource(R.string.units),
+                    modifier = Modifier.padding(top = 12.dp),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                UnitChoice(
-                    title = R.string.unit_imperial,
-                    detail = R.string.unit_imperial_detail,
-                    selected = unit == WeightUnit.Imperial,
-                    onClick = { onUnit(WeightUnit.Imperial) },
-                )
+                SettingsChoice(R.string.unit_metric, R.string.unit_metric_detail, unit == WeightUnit.Metric) {
+                    onUnit(WeightUnit.Metric)
+                }
+                SettingsChoice(R.string.unit_imperial, R.string.unit_imperial_detail, unit == WeightUnit.Imperial) {
+                    onUnit(WeightUnit.Imperial)
+                }
             }
         },
         confirmButton = {
@@ -558,7 +667,113 @@ private fun UnitsDialog(unit: WeightUnit, onUnit: (WeightUnit) -> Unit, onDismis
 }
 
 @Composable
-private fun UnitChoice(title: Int, detail: Int, selected: Boolean, onClick: () -> Unit) {
+private fun PastFastDialog(
+    occupied: List<Pair<Long, Long>>,
+    onSave: (Long, Long, Long?, Long?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val openedAt = remember { System.currentTimeMillis() }
+    var start by rememberSaveable { mutableLongStateOf(openedAt - 3_600_000L) }
+    var end by rememberSaveable { mutableLongStateOf(openedAt) }
+    var includeDry by rememberSaveable { mutableStateOf(false) }
+    var dryStart by rememberSaveable { mutableLongStateOf(openedAt - 3_600_000L) }
+    var dryEnd by rememberSaveable { mutableLongStateOf(openedAt) }
+    val now = System.currentTimeMillis()
+    val orderOk = start < end && end <= now
+    val overlaps = orderOk && occupied.any { FastMath.rangesOverlap(start, end, it.first, it.second) }
+    val dryOk = !includeDry || FastMath.isValidDryInside(start, end, dryStart, dryEnd)
+    val canSave = orderOk && !overlaps && dryOk
+    val problem = when {
+        !orderOk -> stringResource(R.string.time_order_error)
+        overlaps -> stringResource(R.string.overlap_error)
+        !dryOk -> stringResource(R.string.dry_inside_error)
+        else -> null
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.add_fast)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                DateTimeField(R.string.started_label, start) {
+                    pickDateTime(context, start) { start = it }
+                }
+                DateTimeField(R.string.ended_label, end) {
+                    pickDateTime(context, end) { end = it }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.dry_switch),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Switch(
+                        checked = includeDry,
+                        onCheckedChange = { checked ->
+                            includeDry = checked
+                            if (checked) {
+                                dryStart = start
+                                dryEnd = end
+                            }
+                        },
+                    )
+                }
+                if (includeDry) {
+                    DateTimeField(R.string.dry_started, dryStart) {
+                        pickDateTime(context, dryStart) { dryStart = it }
+                    }
+                    DateTimeField(R.string.dry_ended, dryEnd) {
+                        pickDateTime(context, dryEnd) { dryEnd = it }
+                    }
+                }
+                if (problem != null) {
+                    Text(
+                        text = problem,
+                        modifier = Modifier.padding(top = 8.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onSave(start, end, if (includeDry) dryStart else null, if (includeDry) dryEnd else null)
+                },
+                enabled = canSave,
+            ) {
+                Text(stringResource(R.string.save_weight))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun DateTimeField(label: Int, at: Long, onClick: () -> Unit) {
+    Text(
+        text = stringResource(label),
+        modifier = Modifier.padding(top = 8.dp),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = FastMath.formatDateTime(at),
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Start,
+        )
+    }
+}
+
+@Composable
+private fun SettingsChoice(title: Int, detail: Int, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -578,6 +793,45 @@ private fun UnitChoice(title: Int, detail: Int, selected: Boolean, onClick: () -
     }
 }
 
+private fun occupiedRanges(snapshot: FallowSnapshot, now: Long): List<Pair<Long, Long>> {
+    val ranges = ArrayList<Pair<Long, Long>>()
+    snapshot.history.forEach { ranges.add(it.startedAt to it.endedAt) }
+    snapshot.active?.let { ranges.add(it.startedAt to now) }
+    return ranges
+}
+
+private fun pickDateTime(context: android.content.Context, initial: Long, onPicked: (Long) -> Unit) {
+    val calendar = Calendar.getInstance().apply { timeInMillis = initial }
+    DatePickerDialog(
+        context,
+        { _, year, month, day ->
+            TimePickerDialog(
+                context,
+                { _, hour, minute ->
+                    val picked = Calendar.getInstance().apply {
+                        set(Calendar.YEAR, year)
+                        set(Calendar.MONTH, month)
+                        set(Calendar.DAY_OF_MONTH, day)
+                        set(Calendar.HOUR_OF_DAY, hour)
+                        set(Calendar.MINUTE, minute)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }.timeInMillis
+                    onPicked(picked.coerceAtMost(System.currentTimeMillis()))
+                },
+                calendar.get(Calendar.HOUR_OF_DAY),
+                calendar.get(Calendar.MINUTE),
+                DateFormat.is24HourFormat(context),
+            ).show()
+        },
+        calendar.get(Calendar.YEAR),
+        calendar.get(Calendar.MONTH),
+        calendar.get(Calendar.DAY_OF_MONTH),
+    ).apply {
+        datePicker.maxDate = System.currentTimeMillis()
+    }.show()
+}
+
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 private fun IdlePreview() {
@@ -591,9 +845,13 @@ private fun IdlePreview() {
             onStart = {},
             onStartDry = {},
             onEndDry = {},
+            theme = ThemeMode.System,
             onEnd = {},
-            onWeight = {},
+            onEditStart = { true },
+            onWeight = { _, _ -> },
+            onAddPast = { _, _, _, _ -> },
             onUnit = {},
+            onTheme = {},
         )
     }
 }
@@ -621,9 +879,13 @@ private fun RunningPreview() {
             onStart = {},
             onStartDry = {},
             onEndDry = {},
+            theme = ThemeMode.System,
             onEnd = {},
-            onWeight = {},
+            onEditStart = { true },
+            onWeight = { _, _ -> },
+            onAddPast = { _, _, _, _ -> },
             onUnit = {},
+            onTheme = {},
         )
     }
 }
@@ -652,9 +914,13 @@ private fun WeightPreview() {
             onStart = {},
             onStartDry = {},
             onEndDry = {},
+            theme = ThemeMode.System,
             onEnd = {},
-            onWeight = {},
+            onEditStart = { true },
+            onWeight = { _, _ -> },
+            onAddPast = { _, _, _, _ -> },
             onUnit = {},
+            onTheme = {},
         )
     }
 }
@@ -682,9 +948,13 @@ private fun LogPreview() {
             onStart = {},
             onStartDry = {},
             onEndDry = {},
+            theme = ThemeMode.System,
             onEnd = {},
-            onWeight = {},
+            onEditStart = { true },
+            onWeight = { _, _ -> },
+            onAddPast = { _, _, _, _ -> },
             onUnit = {},
+            onTheme = {},
         )
     }
 }

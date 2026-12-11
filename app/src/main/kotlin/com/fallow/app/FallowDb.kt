@@ -159,11 +159,70 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
         }
     }
 
-    fun addWeight(now: Long, grams: Int) {
+    fun setFastStart(at: Long, now: Long) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val fastId = openFastId(db)
+            if (fastId != null && FastMath.isValidActiveStart(at, now, fastRanges(db, now, fastId))) {
+                db.execSQL(
+                    "UPDATE fast SET started_at = ? WHERE id = ?",
+                    arrayOf<Any>(at, fastId),
+                )
+                db.execSQL(
+                    "DELETE FROM dry WHERE fast_id = ? AND ended_at IS NOT NULL AND ended_at <= ?",
+                    arrayOf<Any>(fastId, at),
+                )
+                db.execSQL(
+                    "UPDATE dry SET started_at = ? WHERE fast_id = ? AND started_at < ?",
+                    arrayOf<Any>(at, fastId, at),
+                )
+                db.execSQL(
+                    "DELETE FROM dry WHERE fast_id = ? AND ended_at IS NOT NULL AND started_at >= ended_at",
+                    arrayOf<Any>(fastId),
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun addWeight(at: Long, grams: Int, now: Long) {
+        if (at > now) return
         writableDatabase.execSQL(
             "INSERT INTO weight (at, grams) VALUES (?, ?)",
-            arrayOf<Any>(now, grams),
+            arrayOf<Any>(at, grams),
         )
+    }
+
+    fun addPastFast(startedAt: Long, endedAt: Long, dryStart: Long?, dryEnd: Long?, now: Long) {
+        val dry = if (dryStart != null && dryEnd != null) dryStart to dryEnd else null
+        if (dry != null && !FastMath.isValidDryInside(startedAt, endedAt, dry.first, dry.second)) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val ranges = fastRanges(db, now, excludeId = null)
+            if (FastMath.isValidPastFast(startedAt, endedAt, now, ranges)) {
+                db.execSQL(
+                    "INSERT INTO fast (started_at, ended_at, goal_millis) VALUES (?, ?, 0)",
+                    arrayOf<Any>(startedAt, endedAt),
+                )
+                if (dry != null) {
+                    val fastId = db.rawQuery("SELECT last_insert_rowid()", null).use { cursor ->
+                        cursor.moveToFirst()
+                        cursor.getLong(0)
+                    }
+                    db.execSQL(
+                        "INSERT INTO dry (fast_id, started_at, ended_at) VALUES (?, ?, ?)",
+                        arrayOf<Any>(fastId, dry.first, dry.second),
+                    )
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     private fun createDryTable(db: SQLiteDatabase) {
@@ -178,6 +237,19 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
             """.trimIndent(),
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS dry_fast ON dry(fast_id)")
+    }
+
+    private fun fastRanges(db: SQLiteDatabase, now: Long, excludeId: Long?): List<Pair<Long, Long>> {
+        val rows = ArrayList<Pair<Long, Long>>()
+        db.rawQuery("SELECT id, started_at, ended_at FROM fast", null).use { cursor ->
+            while (cursor.moveToNext()) {
+                val id = cursor.getLong(0)
+                if (id == excludeId) continue
+                val end = if (cursor.isNull(2)) now else cursor.getLong(2)
+                rows.add(cursor.getLong(1) to end)
+            }
+        }
+        return rows
     }
 
     private fun openFastId(db: SQLiteDatabase): Long? {
@@ -224,7 +296,7 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
             FROM fast
             WHERE ended_at IS NOT NULL
             ORDER BY ended_at DESC
-            LIMIT 40
+            LIMIT 200
             """.trimIndent(),
             null,
         ).use { cursor ->

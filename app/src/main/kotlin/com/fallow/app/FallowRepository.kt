@@ -35,9 +35,17 @@ class FallowRepository(context: Context) {
         submit { db.endDry(System.currentTimeMillis()) }
     }
 
-    fun addWeight(grams: Int) {
+    fun setFastStart(at: Long) {
+        submit { db.setFastStart(at, System.currentTimeMillis()) }
+    }
+
+    fun addWeight(grams: Int, at: Long) {
         if (grams !in 20_000..400_000) return
-        submit { db.addWeight(System.currentTimeMillis(), grams) }
+        submit { db.addWeight(at, grams, System.currentTimeMillis()) }
+    }
+
+    fun addPastFast(startedAt: Long, endedAt: Long, dryStart: Long?, dryEnd: Long?) {
+        submit { db.addPastFast(startedAt, endedAt, dryStart, dryEnd, System.currentTimeMillis()) }
     }
 
     fun close() {

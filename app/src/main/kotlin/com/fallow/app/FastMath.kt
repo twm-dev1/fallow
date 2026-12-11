@@ -82,12 +82,32 @@ object FastMath {
         return "$sign${absolute / 10}.${absolute % 10}"
     }
 
+    fun rangesOverlap(start: Long, end: Long, otherStart: Long, otherEnd: Long): Boolean =
+        start < otherEnd && end > otherStart
+
+    fun isValidActiveStart(start: Long, now: Long, completed: List<Pair<Long, Long>>): Boolean {
+        if (start > now) return false
+        return completed.none { rangesOverlap(start, now, it.first, it.second) }
+    }
+
+    fun isValidPastFast(start: Long, end: Long, now: Long, existing: List<Pair<Long, Long>>): Boolean {
+        if (start >= end || end > now) return false
+        return existing.none { rangesOverlap(start, end, it.first, it.second) }
+    }
+
+    fun isValidDryInside(fastStart: Long, fastEnd: Long, dryStart: Long, dryEnd: Long): Boolean =
+        dryStart >= fastStart && dryEnd <= fastEnd && dryStart < dryEnd
+
     fun formatClock(millis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
         Instant.ofEpochMilli(millis).atZone(zone).format(CLOCK)
+
+    fun formatDateTime(millis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
+        Instant.ofEpochMilli(millis).atZone(zone).format(DATE_TIME)
 
     fun formatDay(millis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
         Instant.ofEpochMilli(millis).atZone(zone).format(DAY)
 
     private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("H:mm")
     private val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM")
+    private val DATE_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM, H:mm")
 }

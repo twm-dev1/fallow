@@ -1,7 +1,9 @@
 package com.fallow.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FastMathTest {
@@ -74,5 +76,27 @@ class FastMathTest {
         assertEquals("159.6", FastMath.formatWeight(72_400, WeightUnit.Imperial))
         assertNull(FastMath.parseWeightToGrams("10", WeightUnit.Imperial))
         assertNull(FastMath.parseWeightToGrams("1000", WeightUnit.Imperial))
+    }
+
+    @Test
+    fun activeStartCannotOverlapOrRunIntoTheFuture() {
+        val now = 10 * hour
+        val completed = listOf(0L to 4 * hour)
+        assertFalse(FastMath.isValidActiveStart(11 * hour, now, completed))
+        assertFalse(FastMath.isValidActiveStart(2 * hour, now, completed))
+        assertTrue(FastMath.isValidActiveStart(4 * hour, now, completed))
+        assertTrue(FastMath.isValidActiveStart(5 * hour, now, completed))
+    }
+
+    @Test
+    fun pastFastMustEndAfterItStartsAndMissOtherFasts() {
+        val now = 20 * hour
+        val existing = listOf(10 * hour to 12 * hour)
+        assertFalse(FastMath.isValidPastFast(11 * hour, 13 * hour, now, existing))
+        assertFalse(FastMath.isValidPastFast(8 * hour, 8 * hour, now, existing))
+        assertFalse(FastMath.isValidPastFast(1 * hour, 21 * hour, now, existing))
+        assertTrue(FastMath.isValidPastFast(1 * hour, 9 * hour, now, existing))
+        assertTrue(FastMath.isValidDryInside(1 * hour, 9 * hour, 2 * hour, 4 * hour))
+        assertFalse(FastMath.isValidDryInside(1 * hour, 9 * hour, 0L, 2 * hour))
     }
 }

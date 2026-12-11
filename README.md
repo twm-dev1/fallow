@@ -1,6 +1,6 @@
 # Fallow
 
-A local fasting tracker. Start a fast with no set length, start and stop a dry fast inside it, and record weight in kilograms or pounds.
+A local fasting tracker. Start a fast with no set length, correct its start time, start and stop a dry fast inside it, and record weight or a past fast on the day it happened. Settings can follow the phone theme or stay light or dark, and weight can be kilograms or pounds.
 
 Elapsed time is the difference between two timestamps. The screen updates once a second only while Today is open and a fast is running. Nothing is scheduled in the background.
 
