@@ -15,9 +15,6 @@
     <string name="start_dry">Start dry fast</string>
     <string name="end_dry">End dry fast</string>
     <string name="longest_dry">Longest dry %1$s</string>
-    <string name="water">Water</string>
-    <string name="water_hint">Logging water ends a dry fast. The fast continues.</string>
-    <string name="milliliters">%1$d ml</string>
     <string name="end_fast">End fast</string>
     <string name="end_confirm">End this fast?</string>
     <string name="end_confirm_body">The timer stops. You can start another fast whenever you want.</string>
@@ -25,13 +22,20 @@
     <string name="end_yes">End fast</string>
     <string name="latest">Latest weight</string>
     <string name="no_weight">No weight yet</string>
-    <string name="weight_hint">Kilograms</string>
+    <string name="weight_kg">Kilograms</string>
+    <string name="weight_lb">Pounds</string>
     <string name="save_weight">Save</string>
-    <string name="kg_unit">kg</string>
+    <string name="unit_kg">kg</string>
+    <string name="unit_lb">lb</string>
+    <string name="settings">Settings</string>
+    <string name="units">Units</string>
+    <string name="unit_metric">Metric</string>
+    <string name="unit_metric_detail">Kilograms</string>
+    <string name="unit_imperial">Imperial</string>
+    <string name="unit_imperial_detail">Pounds</string>
+    <string name="done">Done</string>
     <string name="history_empty">No completed fasts</string>
     <string name="history_empty_body">Fasts you end show up here.</string>
-    <string name="on_device">Stored on this device. This app has no network permission.</string>
     <string name="log_dry">Dry %1$s</string>
-    <string name="log_water">%1$d ml</string>
     <string name="log_no_dry">No dry fast</string>
 </resources>

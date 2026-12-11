@@ -4,8 +4,6 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-data class SipRecord(val at: Long, val milliliters: Int)
-
 data class DryInterval(val startedAt: Long, val endedAt: Long?)
 
 data class FastRecord(val id: Long, val startedAt: Long, val goalMillis: Long)
@@ -17,20 +15,18 @@ data class FastSummary(
     val startedAt: Long,
     val endedAt: Long,
     val goalMillis: Long,
-    val totalMl: Int,
     val longestDryMillis: Long,
 )
 
 data class FallowSnapshot(
     val ready: Boolean,
     val active: FastRecord?,
-    val sips: List<SipRecord>,
     val dry: List<DryInterval>,
     val history: List<FastSummary>,
     val weights: List<WeightRecord>,
 ) {
     companion object {
-        val Loading = FallowSnapshot(false, null, emptyList(), emptyList(), emptyList(), emptyList())
+        val Loading = FallowSnapshot(false, null, emptyList(), emptyList(), emptyList())
     }
 }
 
@@ -90,12 +86,10 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
                 FastRecord(cursor.getLong(0), cursor.getLong(1), cursor.getLong(2))
             }
         }
-        val sips = if (active == null) emptyList() else sipsFor(db, active.id)
         val dry = if (active == null) emptyList() else dryFor(db, active.id)
         return FallowSnapshot(
             ready = true,
             active = active,
-            sips = sips,
             dry = dry,
             history = history(db),
             weights = weights(db),
@@ -165,24 +159,6 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
         }
     }
 
-    fun addSip(now: Long, milliliters: Int) {
-        val db = writableDatabase
-        db.beginTransaction()
-        try {
-            val fastId = openFastId(db)
-            if (fastId != null) {
-                closeOpenDry(db, fastId, now)
-                db.execSQL(
-                    "INSERT INTO sip (fast_id, at, milliliters) VALUES (?, ?, ?)",
-                    arrayOf<Any>(fastId, now, milliliters),
-                )
-            }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
-        }
-    }
-
     fun addWeight(now: Long, grams: Int) {
         writableDatabase.execSQL(
             "INSERT INTO weight (at, grams) VALUES (?, ?)",
@@ -225,19 +201,6 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
         )
     }
 
-    private fun sipsFor(db: SQLiteDatabase, fastId: Long): List<SipRecord> {
-        val rows = ArrayList<SipRecord>()
-        db.rawQuery(
-            "SELECT at, milliliters FROM sip WHERE fast_id = ? ORDER BY at ASC",
-            arrayOf(fastId.toString()),
-        ).use { cursor ->
-            while (cursor.moveToNext()) {
-                rows.add(SipRecord(cursor.getLong(0), cursor.getInt(1)))
-            }
-        }
-        return rows
-    }
-
     private fun dryFor(db: SQLiteDatabase, fastId: Long): List<DryInterval> {
         val rows = ArrayList<DryInterval>()
         db.rawQuery(
@@ -270,18 +233,8 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
             }
         }
         if (fasts.isEmpty()) return emptyList()
-        val sipsByFast = HashMap<Long, MutableList<SipRecord>>()
         val dryByFast = HashMap<Long, MutableList<DryInterval>>()
         val ids = fasts.joinToString(",") { it.id.toString() }
-        db.rawQuery(
-            "SELECT fast_id, at, milliliters FROM sip WHERE fast_id IN ($ids) ORDER BY at ASC",
-            null,
-        ).use { cursor ->
-            while (cursor.moveToNext()) {
-                sipsByFast.getOrPut(cursor.getLong(0)) { ArrayList() }
-                    .add(SipRecord(cursor.getLong(1), cursor.getInt(2)))
-            }
-        }
         db.rawQuery(
             "SELECT fast_id, started_at, ended_at FROM dry WHERE fast_id IN ($ids) ORDER BY started_at ASC",
             null,
@@ -293,13 +246,11 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
             }
         }
         return fasts.map { row ->
-            val sips = sipsByFast[row.id].orEmpty()
             FastSummary(
                 id = row.id,
                 startedAt = row.startedAt,
                 endedAt = row.endedAt,
                 goalMillis = row.goalMillis,
-                totalMl = sips.sumOf { it.milliliters },
                 longestDryMillis = FastMath.longestDryMillis(dryByFast[row.id].orEmpty(), row.endedAt),
             )
         }

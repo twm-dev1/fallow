@@ -5,8 +5,13 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
+enum class WeightUnit { Metric, Imperial }
+
 /** Elapsed time is always a difference of timestamps. Nothing here schedules work. */
 object FastMath {
+    private const val GRAMS_PER_POUND = 453.59237
+    private const val MIN_GRAMS = 20_000
+    private const val MAX_GRAMS = 400_000
     fun elapsedMillis(start: Long, end: Long): Long = (end - start).coerceAtLeast(0L)
 
     /** An open interval has a null end. Dry time is only what the user started. */
@@ -53,17 +58,28 @@ object FastMath {
         return "$hours hours $minutes minutes"
     }
 
-    fun parseKilogramsToGrams(text: String): Int? {
+    /** Stored weight is always grams. The unit only changes entry and display. */
+    fun parseWeightToGrams(text: String, unit: WeightUnit): Int? {
         val normalized = text.trim().replace(',', '.')
         if (normalized.isEmpty() || normalized.count { it == '.' } > 1) return null
         val value = normalized.toDoubleOrNull() ?: return null
-        if (value !in 20.0..400.0) return null
-        return (value * 1000.0).roundToInt()
+        val grams = when (unit) {
+            WeightUnit.Metric -> value * 1000.0
+            WeightUnit.Imperial -> value * GRAMS_PER_POUND
+        }.roundToInt()
+        if (grams !in MIN_GRAMS..MAX_GRAMS) return null
+        return grams
     }
 
-    fun formatKilograms(grams: Int): String {
-        val tenths = (grams + 50) / 100
-        return "${tenths / 10}.${tenths % 10}"
+    fun formatWeight(grams: Int, unit: WeightUnit): String {
+        val exact = when (unit) {
+            WeightUnit.Metric -> grams / 1000.0
+            WeightUnit.Imperial -> grams / GRAMS_PER_POUND
+        }
+        val tenths = (exact * 10.0).roundToInt()
+        val absolute = kotlin.math.abs(tenths)
+        val sign = if (tenths < 0) "-" else ""
+        return "$sign${absolute / 10}.${absolute % 10}"
     }
 
     fun formatClock(millis: Long, zone: ZoneId = ZoneId.systemDefault()): String =

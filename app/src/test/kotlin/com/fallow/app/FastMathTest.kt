@@ -56,13 +56,23 @@ class FastMathTest {
 
     @Test
     fun weightParsingStaysInAHumanRange() {
-        assertEquals(72_400, FastMath.parseKilogramsToGrams("72.4"))
-        assertEquals(72_400, FastMath.parseKilogramsToGrams("72,4"))
-        assertEquals(72_000, FastMath.parseKilogramsToGrams("72"))
-        assertNull(FastMath.parseKilogramsToGrams(""))
-        assertNull(FastMath.parseKilogramsToGrams("10"))
-        assertNull(FastMath.parseKilogramsToGrams("500"))
-        assertEquals("72.4", FastMath.formatKilograms(72_400))
-        assertEquals("72.5", FastMath.formatKilograms(72_450))
+        assertEquals(72_400, FastMath.parseWeightToGrams("72.4", WeightUnit.Metric))
+        assertEquals(72_400, FastMath.parseWeightToGrams("72,4", WeightUnit.Metric))
+        assertEquals(72_000, FastMath.parseWeightToGrams("72", WeightUnit.Metric))
+        assertNull(FastMath.parseWeightToGrams("", WeightUnit.Metric))
+        assertNull(FastMath.parseWeightToGrams("10", WeightUnit.Metric))
+        assertNull(FastMath.parseWeightToGrams("500", WeightUnit.Metric))
+        assertEquals("72.4", FastMath.formatWeight(72_400, WeightUnit.Metric))
+        assertEquals("72.5", FastMath.formatWeight(72_450, WeightUnit.Metric))
+    }
+
+    @Test
+    fun imperialWeightConvertsThroughGrams() {
+        val grams = FastMath.parseWeightToGrams("150", WeightUnit.Imperial)
+        assertEquals(68_039, grams)
+        assertEquals("150.0", FastMath.formatWeight(grams!!, WeightUnit.Imperial))
+        assertEquals("159.6", FastMath.formatWeight(72_400, WeightUnit.Imperial))
+        assertNull(FastMath.parseWeightToGrams("10", WeightUnit.Imperial))
+        assertNull(FastMath.parseWeightToGrams("1000", WeightUnit.Imperial))
     }
 }

@@ -1,6 +1,7 @@
 package com.fallow.app
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,21 +17,23 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MonitorWeight
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,11 +72,10 @@ private enum class Dest(val label: Int, val icon: ImageVector) {
     Log(R.string.nav_log, Icons.Filled.History),
 }
 
-private val Drinks = listOf(150, 250, 500)
-
 @Composable
 fun FallowApp(model: FallowViewModel) {
     val snapshot by model.state.collectAsStateWithLifecycle()
+    val unit by model.weightUnit.collectAsStateWithLifecycle()
     var dest by rememberSaveable { mutableStateOf(Dest.Today) }
     val now = rememberNow(running = dest == Dest.Today && snapshot.active != null)
     FallowTheme {
@@ -81,13 +83,14 @@ fun FallowApp(model: FallowViewModel) {
             dest = dest,
             snapshot = snapshot,
             now = now,
+            unit = unit,
             onDest = { dest = it },
             onStart = model::startFast,
             onStartDry = model::startDry,
             onEndDry = model::endDry,
-            onWater = model::addWater,
             onEnd = model::endFast,
             onWeight = model::addWeight,
+            onUnit = model::setWeightUnit,
         )
     }
 }
@@ -121,18 +124,32 @@ private fun FallowScaffold(
     dest: Dest,
     snapshot: FallowSnapshot,
     now: Long,
+    unit: WeightUnit,
     onDest: (Dest) -> Unit,
     onStart: () -> Unit,
     onStartDry: () -> Unit,
     onEndDry: () -> Unit,
-    onWater: (Int) -> Unit,
     onEnd: () -> Unit,
     onWeight: (Int) -> Unit,
+    onUnit: (WeightUnit) -> Unit,
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     val fasting = snapshot.ready && snapshot.active != null && dest == Dest.Today
     Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.app_name)) }) },
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.app_name)) },
+                actions = {
+                    IconButton(onClick = { showSettings = true }) {
+                        Icon(
+                            Icons.Filled.Settings,
+                            contentDescription = stringResource(R.string.settings),
+                        )
+                    }
+                },
+            )
+        },
         bottomBar = {
             NavigationBar {
                 Dest.entries.forEach { item ->
@@ -156,17 +173,15 @@ private fun FallowScaffold(
                         } else {
                             RunningFast(
                                 fast = active,
-                                sips = snapshot.sips,
                                 dry = snapshot.dry,
                                 now = now,
                                 onStartDry = onStartDry,
                                 onEndDry = onEndDry,
-                                onWater = onWater,
                                 modifier = Modifier.weight(1f),
                             )
                         }
                     }
-                    Dest.Weight -> WeightScreen(snapshot.weights, onWeight, Modifier.weight(1f))
+                    Dest.Weight -> WeightScreen(snapshot.weights, unit, onWeight, Modifier.weight(1f))
                     Dest.Log -> LogScreen(snapshot.history, Modifier.weight(1f))
                 }
             } else {
@@ -213,6 +228,9 @@ private fun FallowScaffold(
             },
         )
     }
+    if (showSettings) {
+        UnitsDialog(unit, onUnit) { showSettings = false }
+    }
 }
 
 @Composable
@@ -242,19 +260,16 @@ private fun IdleFast(onStart: () -> Unit, modifier: Modifier = Modifier) {
         ) {
             Text(stringResource(R.string.start))
         }
-        OnDeviceNote(Modifier.padding(top = 24.dp))
     }
 }
 
 @Composable
 private fun RunningFast(
     fast: FastRecord,
-    sips: List<SipRecord>,
     dry: List<DryInterval>,
     now: Long,
     onStartDry: () -> Unit,
     onEndDry: () -> Unit,
-    onWater: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val elapsed = FastMath.elapsedMillis(fast.startedAt, now)
@@ -334,48 +349,20 @@ private fun RunningFast(
                 }
             }
         }
-        Text(
-            text = stringResource(R.string.water),
-            modifier = Modifier.padding(top = 24.dp),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Text(
-            text = stringResource(R.string.water_hint),
-            modifier = Modifier.padding(top = 4.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(
-            Modifier.padding(top = 12.dp).fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Drinks.forEach { ml ->
-                FilledTonalButton(
-                    onClick = { onWater(ml) },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(stringResource(R.string.milliliters, ml))
-                }
-            }
-        }
-        sips.takeLast(4).asReversed().forEach { sip ->
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.milliliters, sip.milliliters)) },
-                supportingContent = { Text(FastMath.formatClock(sip.at)) },
-            )
-        }
-        OnDeviceNote(Modifier.padding(top = 16.dp, bottom = 8.dp))
     }
 }
 
 @Composable
 private fun WeightScreen(
     weights: List<WeightRecord>,
+    unit: WeightUnit,
     onSave: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var text by rememberSaveable { mutableStateOf("") }
-    val grams = FastMath.parseKilogramsToGrams(text)
+    val grams = FastMath.parseWeightToGrams(text, unit)
+    val unitLabel = stringResource(if (unit == WeightUnit.Imperial) R.string.unit_lb else R.string.unit_kg)
+    val fieldLabel = stringResource(if (unit == WeightUnit.Imperial) R.string.weight_lb else R.string.weight_kg)
     Column(
         modifier
             .verticalScroll(rememberScrollState())
@@ -396,9 +383,7 @@ private fun WeightScreen(
         } else {
             val latest = weights.last()
             Text(
-                text = stringResource(R.string.kg_unit).let { unit ->
-                    "${FastMath.formatKilograms(latest.grams)} $unit"
-                },
+                text = "${FastMath.formatWeight(latest.grams, unit)} $unitLabel",
                 modifier = Modifier.padding(top = 4.dp),
                 style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
             )
@@ -420,12 +405,12 @@ private fun WeightScreen(
             )
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
-                    FastMath.formatKilograms(weights.first().grams),
+                    FastMath.formatWeight(weights.first().grams, unit),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    FastMath.formatKilograms(weights.last().grams),
+                    FastMath.formatWeight(weights.last().grams, unit),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -439,8 +424,8 @@ private fun WeightScreen(
             modifier = Modifier
                 .padding(top = 24.dp)
                 .fillMaxWidth(),
-            label = { Text(stringResource(R.string.weight_hint)) },
-            suffix = { Text(stringResource(R.string.kg_unit)) },
+            label = { Text(fieldLabel) },
+            suffix = { Text(unitLabel) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             singleLine = true,
         )
@@ -456,7 +441,6 @@ private fun WeightScreen(
         ) {
             Text(stringResource(R.string.save_weight))
         }
-        OnDeviceNote(Modifier.padding(top = 24.dp, bottom = 16.dp))
     }
 }
 
@@ -516,14 +500,17 @@ private fun LogScreen(history: List<FastSummary>, modifier: Modifier = Modifier)
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-            OnDeviceNote(Modifier.padding(top = 24.dp))
         }
         return
     }
     Column(modifier.verticalScroll(rememberScrollState())) {
         history.forEachIndexed { index, fast ->
             if (index > 0) HorizontalDivider()
-            val detail = logDetail(fast)
+            val detail = if (fast.longestDryMillis > 0L) {
+                stringResource(R.string.log_dry, FastMath.formatHoursMinutes(fast.longestDryMillis))
+            } else {
+                stringResource(R.string.log_no_dry)
+            }
             ListItem(
                 overlineContent = { Text(FastMath.formatDay(fast.endedAt)) },
                 headlineContent = {
@@ -535,33 +522,60 @@ private fun LogScreen(history: List<FastSummary>, modifier: Modifier = Modifier)
                 supportingContent = { Text(detail) },
             )
         }
-        OnDeviceNote(Modifier.padding(16.dp))
     }
 }
 
 @Composable
-private fun logDetail(fast: FastSummary): String {
-    val dry = if (fast.longestDryMillis > 0L) {
-        stringResource(R.string.log_dry, FastMath.formatHoursMinutes(fast.longestDryMillis))
-    } else {
-        stringResource(R.string.log_no_dry)
-    }
-    return if (fast.totalMl > 0) {
-        dry + " · " + stringResource(R.string.log_water, fast.totalMl)
-    } else {
-        dry
-    }
-}
-
-@Composable
-private fun OnDeviceNote(modifier: Modifier = Modifier) {
-    Text(
-        text = stringResource(R.string.on_device),
-        modifier = modifier,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
+private fun UnitsDialog(unit: WeightUnit, onUnit: (WeightUnit) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings)) },
+        text = {
+            Column {
+                Text(
+                    text = stringResource(R.string.units),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                UnitChoice(
+                    title = R.string.unit_metric,
+                    detail = R.string.unit_metric_detail,
+                    selected = unit == WeightUnit.Metric,
+                    onClick = { onUnit(WeightUnit.Metric) },
+                )
+                UnitChoice(
+                    title = R.string.unit_imperial,
+                    detail = R.string.unit_imperial_detail,
+                    selected = unit == WeightUnit.Imperial,
+                    onClick = { onUnit(WeightUnit.Imperial) },
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.done)) }
+        },
     )
+}
+
+@Composable
+private fun UnitChoice(title: Int, detail: Int, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Column(Modifier.padding(start = 8.dp)) {
+            Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(detail),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
@@ -570,15 +584,16 @@ private fun IdlePreview() {
     FallowTheme {
         FallowScaffold(
             dest = Dest.Today,
-            snapshot = FallowSnapshot(true, null, emptyList(), emptyList(), emptyList(), emptyList()),
+            snapshot = FallowSnapshot(true, null, emptyList(), emptyList(), emptyList()),
             now = 0L,
+            unit = WeightUnit.Metric,
             onDest = {},
             onStart = {},
             onStartDry = {},
             onEndDry = {},
-            onWater = {},
             onEnd = {},
             onWeight = {},
+            onUnit = {},
         )
     }
 }
@@ -593,7 +608,6 @@ private fun RunningPreview() {
             snapshot = FallowSnapshot(
                 ready = true,
                 active = FastRecord(1, start, 0L),
-                sips = listOf(SipRecord(start + 4 * 3_600_000L, 250)),
                 dry = listOf(
                     DryInterval(start, start + 3 * 3_600_000L),
                     DryInterval(start + 10 * 3_600_000L, null),
@@ -602,13 +616,14 @@ private fun RunningPreview() {
                 weights = emptyList(),
             ),
             now = start + 14 * 3_600_000L + 22 * 60_000L,
+            unit = WeightUnit.Metric,
             onDest = {},
             onStart = {},
             onStartDry = {},
             onEndDry = {},
-            onWater = {},
             onEnd = {},
             onWeight = {},
+            onUnit = {},
         )
     }
 }
@@ -623,7 +638,6 @@ private fun WeightPreview() {
             snapshot = FallowSnapshot(
                 ready = true,
                 active = null,
-                sips = emptyList(),
                 dry = emptyList(),
                 history = emptyList(),
                 weights = listOf(
@@ -633,13 +647,14 @@ private fun WeightPreview() {
                 ),
             ),
             now = start,
+            unit = WeightUnit.Imperial,
             onDest = {},
             onStart = {},
             onStartDry = {},
             onEndDry = {},
-            onWater = {},
             onEnd = {},
             onWeight = {},
+            onUnit = {},
         )
     }
 }
@@ -654,22 +669,22 @@ private fun LogPreview() {
             snapshot = FallowSnapshot(
                 ready = true,
                 active = null,
-                sips = emptyList(),
                 dry = emptyList(),
                 history = listOf(
-                    FastSummary(1, end - 18 * 3_600_000L, end, 0L, 500, 3 * 3_600_000L),
-                    FastSummary(2, end - 40 * 3_600_000L, end - 22 * 3_600_000L, 0L, 0, 0L),
+                    FastSummary(1, end - 18 * 3_600_000L, end, 0L, 3 * 3_600_000L),
+                    FastSummary(2, end - 40 * 3_600_000L, end - 22 * 3_600_000L, 0L, 0L),
                 ),
                 weights = emptyList(),
             ),
             now = end,
+            unit = WeightUnit.Metric,
             onDest = {},
             onStart = {},
             onStartDry = {},
             onEndDry = {},
-            onWater = {},
             onEnd = {},
             onWeight = {},
+            onUnit = {},
         )
     }
 }

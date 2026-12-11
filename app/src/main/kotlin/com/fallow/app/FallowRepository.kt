@@ -35,11 +35,6 @@ class FallowRepository(context: Context) {
         submit { db.endDry(System.currentTimeMillis()) }
     }
 
-    fun addWater(milliliters: Int) {
-        if (milliliters !in 1..2_000) return
-        submit { db.addSip(System.currentTimeMillis(), milliliters) }
-    }
-
     fun addWeight(grams: Int) {
         if (grams !in 20_000..400_000) return
         submit { db.addWeight(System.currentTimeMillis(), grams) }
