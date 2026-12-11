@@ -42,6 +42,10 @@ class FallowViewModel(app: Application) : AndroidViewModel(app) {
         repository.addPastFast(startedAt, endedAt, dryStart, dryEnd)
     }
 
+    fun deleteFast(id: Long) = repository.deleteFast(id)
+
+    fun deleteWeight(id: Long) = repository.deleteWeight(id)
+
     override fun onCleared() {
         repository.close()
     }

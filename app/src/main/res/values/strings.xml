@@ -29,6 +29,11 @@
     <string name="weight_kg">Kilograms</string>
     <string name="weight_lb">Pounds</string>
     <string name="save_weight">Save</string>
+    <string name="delete">Delete</string>
+    <string name="delete_fast_title">Delete this fast?</string>
+    <string name="delete_fast_body">This removes the fast and its dry time from this phone.</string>
+    <string name="delete_weight_title">Delete this weight?</string>
+    <string name="delete_weight_body">This removes the entry from this phone.</string>
     <string name="when_label">When</string>
     <string name="unit_kg">kg</string>
     <string name="unit_lb">lb</string>

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -108,6 +109,8 @@ fun FallowApp(model: FallowViewModel) {
             },
             onWeight = model::addWeight,
             onAddPast = model::addPastFast,
+            onDeleteFast = model::deleteFast,
+            onDeleteWeight = model::deleteWeight,
             onUnit = model::setWeightUnit,
             onTheme = model::setThemeMode,
         )
@@ -153,6 +156,8 @@ private fun FallowScaffold(
     onEditStart: (Long) -> Boolean,
     onWeight: (Int, Long) -> Unit,
     onAddPast: (Long, Long, Long?, Long?) -> Unit,
+    onDeleteFast: (Long) -> Unit,
+    onDeleteWeight: (Long) -> Unit,
     onUnit: (WeightUnit) -> Unit,
     onTheme: (ThemeMode) -> Unit,
 ) {
@@ -205,11 +210,18 @@ private fun FallowScaffold(
                             )
                         }
                     }
-                    Dest.Weight -> WeightScreen(snapshot.weights, unit, onWeight, Modifier.weight(1f))
+                    Dest.Weight -> WeightScreen(
+                        weights = snapshot.weights,
+                        unit = unit,
+                        onSave = onWeight,
+                        onDelete = onDeleteWeight,
+                        modifier = Modifier.weight(1f),
+                    )
                     Dest.Log -> LogScreen(
                         history = snapshot.history,
                         occupied = occupiedRanges(snapshot, System.currentTimeMillis()),
                         onAddPast = onAddPast,
+                        onDelete = onDeleteFast,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -400,6 +412,7 @@ private fun WeightScreen(
     weights: List<WeightRecord>,
     unit: WeightUnit,
     onSave: (Int, Long) -> Unit,
+    onDelete: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -408,6 +421,8 @@ private fun WeightScreen(
     val grams = FastMath.parseWeightToGrams(text, unit)
     val unitLabel = stringResource(if (unit == WeightUnit.Imperial) R.string.unit_lb else R.string.unit_kg)
     val fieldLabel = stringResource(if (unit == WeightUnit.Imperial) R.string.weight_lb else R.string.weight_kg)
+    var pendingId by rememberSaveable { mutableLongStateOf(-1L) }
+    val pending = weights.firstOrNull { it.id == pendingId }
     Column(
         modifier
             .verticalScroll(rememberScrollState())
@@ -461,6 +476,33 @@ private fun WeightScreen(
                 )
             }
         }
+        if (weights.isNotEmpty()) {
+            weights.asReversed().forEach { weight ->
+                HorizontalDivider(Modifier.padding(top = 12.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "${FastMath.formatWeight(weight.grams, unit)} $unitLabel",
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                        )
+                        Text(
+                            text = FastMath.formatDateTime(weight.at),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = { pendingId = weight.id }) {
+                        Icon(
+                            Icons.Outlined.Delete,
+                            contentDescription = stringResource(R.string.delete),
+                        )
+                    }
+                }
+            }
+        }
         Text(
             text = stringResource(R.string.when_label),
             modifier = Modifier.padding(top = 24.dp),
@@ -496,6 +538,39 @@ private fun WeightScreen(
         ) {
             Text(stringResource(R.string.save_weight))
         }
+    }
+    if (pending != null) {
+        AlertDialog(
+            onDismissRequest = { pendingId = -1L },
+            title = { Text(stringResource(R.string.delete_weight_title)) },
+            text = {
+                Text(
+                    stringResource(R.string.delete_weight_body) +
+                        "\n\n" +
+                        "${FastMath.formatWeight(pending.grams, unit)} $unitLabel" +
+                        "\n" +
+                        FastMath.formatDateTime(pending.at),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingId = -1L
+                        onDelete(pending.id)
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text(stringResource(R.string.delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingId = -1L }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
     }
 }
 
@@ -540,9 +615,12 @@ private fun LogScreen(
     history: List<FastSummary>,
     occupied: List<Pair<Long, Long>>,
     onAddPast: (Long, Long, Long?, Long?) -> Unit,
+    onDelete: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
+    var pendingId by rememberSaveable { mutableLongStateOf(-1L) }
+    val pending = history.firstOrNull { it.id == pendingId }
     Column(modifier) {
         if (history.isEmpty()) {
             Column(
@@ -594,6 +672,14 @@ private fun LogScreen(
                                     " · " + detail,
                             )
                         },
+                        trailingContent = {
+                            IconButton(onClick = { pendingId = fast.id }) {
+                                Icon(
+                                    Icons.Outlined.Delete,
+                                    contentDescription = stringResource(R.string.delete),
+                                )
+                            }
+                        },
                     )
                 }
             }
@@ -615,6 +701,39 @@ private fun LogScreen(
                 adding = false
             },
             onDismiss = { adding = false },
+        )
+    }
+    if (pending != null) {
+        AlertDialog(
+            onDismissRequest = { pendingId = -1L },
+            title = { Text(stringResource(R.string.delete_fast_title)) },
+            text = {
+                Text(
+                    stringResource(R.string.delete_fast_body) +
+                        "\n\n" +
+                        stringResource(R.string.started_at, FastMath.formatDateTime(pending.startedAt)) +
+                        "\n" +
+                        stringResource(R.string.ended_at, FastMath.formatDateTime(pending.endedAt)),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingId = -1L
+                        onDelete(pending.id)
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text(stringResource(R.string.delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingId = -1L }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
         )
     }
 }
@@ -850,6 +969,8 @@ private fun IdlePreview() {
             onEditStart = { true },
             onWeight = { _, _ -> },
             onAddPast = { _, _, _, _ -> },
+            onDeleteFast = {},
+            onDeleteWeight = {},
             onUnit = {},
             onTheme = {},
         )
@@ -884,6 +1005,8 @@ private fun RunningPreview() {
             onEditStart = { true },
             onWeight = { _, _ -> },
             onAddPast = { _, _, _, _ -> },
+            onDeleteFast = {},
+            onDeleteWeight = {},
             onUnit = {},
             onTheme = {},
         )
@@ -903,9 +1026,9 @@ private fun WeightPreview() {
                 dry = emptyList(),
                 history = emptyList(),
                 weights = listOf(
-                    WeightRecord(start, 73_200),
-                    WeightRecord(start + 86_400_000L, 72_600),
-                    WeightRecord(start + 2 * 86_400_000L, 72_400),
+                    WeightRecord(1, start, 73_200),
+                    WeightRecord(2, start + 86_400_000L, 72_600),
+                    WeightRecord(3, start + 2 * 86_400_000L, 72_400),
                 ),
             ),
             now = start,
@@ -919,6 +1042,8 @@ private fun WeightPreview() {
             onEditStart = { true },
             onWeight = { _, _ -> },
             onAddPast = { _, _, _, _ -> },
+            onDeleteFast = {},
+            onDeleteWeight = {},
             onUnit = {},
             onTheme = {},
         )
@@ -953,6 +1078,8 @@ private fun LogPreview() {
             onEditStart = { true },
             onWeight = { _, _ -> },
             onAddPast = { _, _, _, _ -> },
+            onDeleteFast = {},
+            onDeleteWeight = {},
             onUnit = {},
             onTheme = {},
         )

@@ -8,7 +8,7 @@ data class DryInterval(val startedAt: Long, val endedAt: Long?)
 
 data class FastRecord(val id: Long, val startedAt: Long, val goalMillis: Long)
 
-data class WeightRecord(val at: Long, val grams: Int)
+data class WeightRecord(val id: Long, val at: Long, val grams: Int)
 
 data class FastSummary(
     val id: Long,
@@ -225,6 +225,21 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
         }
     }
 
+    /** Completed fasts only. An open fast stays until the user ends it. Dry rows cascade. */
+    fun deleteFast(id: Long) {
+        writableDatabase.execSQL(
+            "DELETE FROM fast WHERE id = ? AND ended_at IS NOT NULL",
+            arrayOf<Any>(id),
+        )
+    }
+
+    fun deleteWeight(id: Long) {
+        writableDatabase.execSQL(
+            "DELETE FROM weight WHERE id = ?",
+            arrayOf<Any>(id),
+        )
+    }
+
     private fun createDryTable(db: SQLiteDatabase) {
         db.execSQL(
             """
@@ -331,11 +346,11 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
     private fun weights(db: SQLiteDatabase): List<WeightRecord> {
         val rows = ArrayList<WeightRecord>()
         db.rawQuery(
-            "SELECT at, grams FROM weight ORDER BY at ASC LIMIT 180",
+            "SELECT id, at, grams FROM weight ORDER BY at ASC, id ASC LIMIT 180",
             null,
         ).use { cursor ->
             while (cursor.moveToNext()) {
-                rows.add(WeightRecord(cursor.getLong(0), cursor.getInt(1)))
+                rows.add(WeightRecord(cursor.getLong(0), cursor.getLong(1), cursor.getInt(2)))
             }
         }
         return rows

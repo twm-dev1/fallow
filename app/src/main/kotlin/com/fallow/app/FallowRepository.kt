@@ -48,6 +48,14 @@ class FallowRepository(context: Context) {
         submit { db.addPastFast(startedAt, endedAt, dryStart, dryEnd, System.currentTimeMillis()) }
     }
 
+    fun deleteFast(id: Long) {
+        submit { db.deleteFast(id) }
+    }
+
+    fun deleteWeight(id: Long) {
+        submit { db.deleteWeight(id) }
+    }
+
     fun close() {
         executor.shutdown()
     }
