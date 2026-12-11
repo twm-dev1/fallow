@@ -321,7 +321,6 @@ private fun RunningFast(
     var startRejected by rememberSaveable { mutableStateOf(false) }
     val elapsed = FastMath.elapsedMillis(fast.startedAt, now)
     val dryNow = FastMath.currentDryMillis(dry, now)
-    val longest = FastMath.longestDryMillis(dry, now)
     val drying = dry.any { it.endedAt == null }
     val spoken = stringResource(R.string.elapsed) + ", " + FastMath.spokenElapsed(elapsed)
     val timer = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum")
@@ -379,14 +378,6 @@ private fun RunningFast(
                     Text(
                         text = stringResource(R.string.dry_body),
                         modifier = Modifier.padding(top = 4.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (longest > 0L) {
-                    Text(
-                        text = stringResource(R.string.longest_dry, FastMath.formatHoursMinutes(longest)),
-                        modifier = Modifier.padding(top = 8.dp),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

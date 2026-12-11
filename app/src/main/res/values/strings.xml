@@ -36,7 +36,6 @@
     <string name="dry_body">Start a dry fast when you stop drinking. End it when you drink again. The fast keeps going.</string>
     <string name="start_dry">Start dry fast</string>
     <string name="end_dry">End dry fast</string>
-    <string name="longest_dry">Longest dry %1$s</string>
     <string name="end_fast">End fast</string>
     <string name="end_confirm">End this fast?</string>
     <string name="end_confirm_body">The timer stops. You can start another fast whenever you want.</string>
