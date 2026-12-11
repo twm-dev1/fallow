@@ -7,7 +7,12 @@ import android.content.ComponentCallbacks
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.app.WallpaperManager
+import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
@@ -42,41 +47,58 @@ class FastWidget : AppWidgetProvider() {
 
         private fun listen(context: Context) {
             if (listening) return
-            synchronized(gate) {
-                if (listening) return
-                val app = context.applicationContext
-                lastNight = nightMask(app.resources.configuration)
-                app.registerComponentCallbacks(object : ComponentCallbacks {
-                    override fun onConfigurationChanged(newConfig: Configuration) {
-                        val night = nightMask(newConfig)
-                        if (night == lastNight) return
-                        lastNight = night
-                        if (FallowPrefs.themeMode(app) != ThemeMode.System) return
-                        val ids = AppWidgetManager.getInstance(app)
-                            .getAppWidgetIds(ComponentName(app, FastWidget::class.java))
-                        if (ids.isEmpty()) return
-                        thread(name = "fallow-milestone", isDaemon = true) {
-                            MilestoneSync.refresh(app)
+            val app = context.applicationContext
+            val task = Runnable {
+                synchronized(gate) {
+                    if (listening) return@Runnable
+                    lastNight = nightMask(app.resources.configuration)
+                    app.registerComponentCallbacks(object : ComponentCallbacks {
+                        override fun onConfigurationChanged(newConfig: Configuration) {
+                            val night = nightMask(newConfig)
+                            if (night == lastNight) return
+                            lastNight = night
+                            if (FallowPrefs.themeMode(app) != ThemeMode.System) return
+                            refreshIfPlaced(app)
                         }
-                    }
 
-                    @Suppress("OVERRIDE_DEPRECATION")
-                    override fun onLowMemory() = Unit
-                })
-                listening = true
+                        @Suppress("OVERRIDE_DEPRECATION")
+                        override fun onLowMemory() = Unit
+                    })
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                        app.getSystemService(WallpaperManager::class.java)
+                            ?.addOnColorsChangedListener({ _, _ -> refreshIfPlaced(app) }, Handler(Looper.getMainLooper()))
+                    }
+                    listening = true
+                }
+            }
+            if (Looper.myLooper() == Looper.getMainLooper()) task.run() else Handler(Looper.getMainLooper()).post(task)
+        }
+
+        private fun refreshIfPlaced(context: Context) {
+            val ids = AppWidgetManager.getInstance(context)
+                .getAppWidgetIds(ComponentName(context, FastWidget::class.java))
+            if (ids.isEmpty()) return
+            thread(name = "fallow-milestone", isDaemon = true) {
+                MilestoneSync.refresh(context)
             }
         }
 
         private fun views(context: Context, active: FastRecord?, dry: List<DryInterval>): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.fast_widget)
             val dark = FallowPrefs.themeMode(context).isDark(night(context))
-            views.setInt(
-                R.id.widget_root,
-                "setBackgroundResource",
-                if (dark) R.drawable.widget_background_dark else R.drawable.widget_background,
-            )
-            val ink = context.getColor(if (dark) R.color.widget_ink_dark else R.color.widget_ink)
-            val muted = context.getColor(if (dark) R.color.widget_muted_dark else R.color.widget_muted)
+            val palette = widgetPalette(context, dark)
+            views.setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_background)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                views.setColorStateList(
+                    R.id.widget_root,
+                    "setBackgroundTintList",
+                    ColorStateList.valueOf(palette.paper),
+                )
+            } else {
+                views.setInt(R.id.widget_root, "setBackgroundColor", palette.paper)
+            }
+            val ink = palette.ink
+            val muted = palette.muted
             views.setTextColor(R.id.widget_label, muted)
             views.setTextColor(R.id.widget_elapsed, ink)
             views.setTextColor(R.id.widget_stage, ink)

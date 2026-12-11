@@ -25,7 +25,7 @@
     <string name="milestone_channel">Milestones</string>
     <string name="milestone_channel_detail">When a fast reaches the next stage.</string>
     <string name="widget_name">Fallow</string>
-    <string name="widget_description">Elapsed time, the current stage, and a dry fast while one is running.</string>
+    <string name="widget_description">Elapsed time, the current stage, and a dry fast while one is running. Uses Material colors from the phone.</string>
     <string name="started_at">Started %1$s</string>
     <string name="started_label">Started</string>
     <string name="ended_label">Ended</string>
