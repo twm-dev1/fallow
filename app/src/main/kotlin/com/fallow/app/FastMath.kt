@@ -1,6 +1,8 @@
 package com.fallow.app
 
+import java.time.DayOfWeek
 import java.time.Instant
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
@@ -11,7 +13,26 @@ enum class WeightUnit { Metric, Imperial }
 enum class FastStage { Anabolic, Catabolic, Ketogenic, DeepKetogenic }
 
 /** How Home draws the open fast. The preference stores [name]. */
-enum class ClockStyle { Digital, Analog }
+enum class ClockStyle { Digital, Analog, Ring }
+
+/** Optional lengths. Zero means the fast has no set end. The stored value is the millis. */
+object FastPresets {
+    private const val HOUR = 3_600_000L
+    val choices: LongArray = longArrayOf(0L, 13 * HOUR, 16 * HOUR, 20 * HOUR, 36 * HOUR)
+
+    fun orZero(goalMillis: Long): Long = if (choices.contains(goalMillis)) goalMillis else 0L
+}
+
+data class FastStats(
+    val completedCount: Int,
+    val averageMillis: Long,
+    val longestMillis: Long,
+    val currentStreak: Int,
+    val longestStreak: Int,
+)
+
+/** One cell in a month grid. A day of 0 is a blank before the first of the month. */
+data class MonthCell(val day: Int, val inFast: Boolean, val today: Boolean)
 
 /**
  * Hands on a 12-hour face, degrees clockwise from 12.
@@ -34,6 +55,86 @@ object FastMath {
     /** Completed fasts, oldest first. [history] arrives newest first. */
     fun completedFastMillisOldestFirst(history: List<FastSummary>): List<Long> =
         history.asReversed().map { elapsedMillis(it.startedAt, it.endedAt) }
+
+    /**
+     * [history] is newest first, so the average is those seven.
+     * Completed fasts only, for the counts. The open fast counts in the streak.
+     * A streak continues when the next fast starts less than 24 hours after the previous one ends.
+     * It lapses once 24 hours have passed since the last end.
+     */
+    fun fastStats(history: List<FastSummary>, active: FastRecord?, now: Long): FastStats {
+        val average = if (history.isEmpty()) {
+            0L
+        } else {
+            history.take(7).sumOf { elapsedMillis(it.startedAt, it.endedAt) } / history.take(7).size
+        }
+        val longest = history.maxOfOrNull { elapsedMillis(it.startedAt, it.endedAt) } ?: 0L
+        val spans = ArrayList<StreakSpan>(history.size + 1)
+        history.forEach { spans.add(StreakSpan(it.startedAt, it.endedAt, false)) }
+        if (active != null) spans.add(StreakSpan(active.startedAt, now, true))
+        spans.sortBy { it.start }
+        var run = 0
+        var best = 0
+        var previousEnd: Long? = null
+        for (span in spans) {
+            val gap = previousEnd?.let { span.start - it }
+            run = if (gap == null || gap < STREAK_GAP) run + 1 else 1
+            best = maxOf(best, run)
+            previousEnd = span.end
+        }
+        val last = spans.lastOrNull()
+        val current = when {
+            last == null -> 0
+            last.open -> run
+            now - last.end < STREAK_GAP -> run
+            else -> 0
+        }
+        return FastStats(history.size, average, longest, current, best)
+    }
+
+    /** Share of the ring to fill. A goal uses that length. Otherwise the first 24 hours. */
+    fun ringFraction(elapsedMillis: Long, goalMillis: Long): Float {
+        val elapsed = elapsedMillis.coerceAtLeast(0L)
+        val span = if (goalMillis > 0L) goalMillis else KETOGENIC_END
+        if (span <= 0L) return 0f
+        return (elapsed.toFloat() / span.toFloat()).coerceIn(0f, 1f)
+    }
+
+    /** Millis until the goal. Negative once it has passed. Null when the fast has no goal. */
+    fun millisUntilGoal(elapsedMillis: Long, goalMillis: Long): Long? {
+        if (goalMillis <= 0L) return null
+        return goalMillis - elapsedMillis.coerceAtLeast(0L)
+    }
+
+    /** Local start of a window of [days] ending today. */
+    fun spanStart(now: Long, days: Int, zone: ZoneId = ZoneId.systemDefault()): Long {
+        val date = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        return date.minusDays((days - 1).toLong()).atStartOfDay(zone).toInstant().toEpochMilli()
+    }
+
+    fun monthCells(
+        year: Int,
+        month: Int,
+        fasts: List<Pair<Long, Long>>,
+        todayMillis: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+        weekStart: DayOfWeek = DayOfWeek.MONDAY,
+    ): List<MonthCell> {
+        val shown = YearMonth.of(year, month)
+        val today = Instant.ofEpochMilli(todayMillis).atZone(zone).toLocalDate()
+        val first = shown.atDay(1)
+        val pad = (first.dayOfWeek.value - weekStart.value + 7) % 7
+        val cells = ArrayList<MonthCell>(pad + shown.lengthOfMonth())
+        repeat(pad) { cells.add(MonthCell(0, false, false)) }
+        for (day in 1..shown.lengthOfMonth()) {
+            val date = shown.atDay(day)
+            val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
+            val end = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            val marked = fasts.any { rangesOverlap(it.first, it.second, start, end) }
+            cells.add(MonthCell(day, marked, date == today))
+        }
+        return cells
+    }
 
     fun clockHands(elapsedMillis: Long): ClockHands {
         val totalSeconds = elapsedMillis.coerceAtLeast(0L) / 1000L
@@ -168,6 +269,10 @@ object FastMath {
     /** Weight is a day, so the stored instant is local midnight. */
     fun startOfDay(millis: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
         Instant.ofEpochMilli(millis).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
+
+    private data class StreakSpan(val start: Long, val end: Long, val open: Boolean)
+
+    private const val STREAK_GAP = 24 * 3_600_000L
 
     private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("H:mm")
     private val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM")

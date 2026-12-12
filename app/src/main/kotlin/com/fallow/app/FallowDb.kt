@@ -96,14 +96,14 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
         )
     }
 
-    fun startFast(now: Long) {
+    fun startFast(now: Long, goalMillis: Long) {
         val db = writableDatabase
         db.beginTransaction()
         try {
             if (openFastId(db) == null) {
                 db.execSQL(
-                    "INSERT INTO fast (started_at, ended_at, goal_millis) VALUES (?, NULL, 0)",
-                    arrayOf<Any>(now),
+                    "INSERT INTO fast (started_at, ended_at, goal_millis) VALUES (?, NULL, ?)",
+                    arrayOf<Any>(now, FastPresets.orZero(goalMillis)),
                 )
             }
             db.setTransactionSuccessful()

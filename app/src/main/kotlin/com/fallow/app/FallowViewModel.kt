@@ -13,11 +13,15 @@ class FallowViewModel(app: Application) : AndroidViewModel(app) {
     private val units = MutableStateFlow(readUnit())
     private val themes = MutableStateFlow(readTheme())
     private val clocks = MutableStateFlow(readClock())
+    private val fastGoals = MutableStateFlow(readFastGoal())
+    private val weightGoals = MutableStateFlow(readWeightGoal())
 
     val state = repository.state
     val weightUnit = units.asStateFlow()
     val themeMode = themes.asStateFlow()
     val clockStyle = clocks.asStateFlow()
+    val fastGoal = fastGoals.asStateFlow()
+    val weightGoal = weightGoals.asStateFlow()
 
     fun setWeightUnit(unit: WeightUnit) {
         prefs.edit().putString(FallowPrefs.UNIT, unit.name).apply()
@@ -38,7 +42,24 @@ class FallowViewModel(app: Application) : AndroidViewModel(app) {
         clocks.value = style
     }
 
-    fun startFast() = repository.startFast()
+    fun selectFastGoal(goalMillis: Long) {
+        val goal = FastPresets.orZero(goalMillis)
+        prefs.edit().putLong(FallowPrefs.FAST_GOAL, goal).apply()
+        fastGoals.value = goal
+    }
+
+    fun setWeightGoal(grams: Int) {
+        val stored = if (grams in 20_000..400_000) grams else 0
+        prefs.edit().putInt(FallowPrefs.WEIGHT_GOAL, stored).apply()
+        weightGoals.value = stored
+    }
+
+    fun startFast(goalMillis: Long) {
+        val goal = FastPresets.orZero(goalMillis)
+        prefs.edit().putLong(FallowPrefs.FAST_GOAL, goal).apply()
+        fastGoals.value = goal
+        repository.startFast(goal)
+    }
 
     fun endFast() = repository.endFast()
 
@@ -72,4 +93,8 @@ class FallowViewModel(app: Application) : AndroidViewModel(app) {
     private fun readTheme(): ThemeMode = FallowPrefs.themeMode(getApplication())
 
     private fun readClock(): ClockStyle = FallowPrefs.clockStyle(getApplication())
+
+    private fun readFastGoal(): Long = FallowPrefs.fastGoal(getApplication())
+
+    private fun readWeightGoal(): Int = FallowPrefs.weightGoalGrams(getApplication())
 }

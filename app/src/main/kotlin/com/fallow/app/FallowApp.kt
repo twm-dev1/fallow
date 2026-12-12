@@ -10,6 +10,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,9 +19,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MonitorWeight
@@ -32,6 +37,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,6 +59,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,17 +68,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import kotlin.math.cos
@@ -80,7 +91,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.TextStyle
+import java.time.temporal.WeekFields
 import java.util.Calendar
+import java.util.Locale
 
 private enum class Dest(val label: Int, val icon: ImageVector) {
     Home(R.string.nav_home, Icons.Filled.Home),
@@ -95,6 +111,8 @@ fun FallowApp(model: FallowViewModel) {
     val unit by model.weightUnit.collectAsStateWithLifecycle()
     val theme by model.themeMode.collectAsStateWithLifecycle()
     val clock by model.clockStyle.collectAsStateWithLifecycle()
+    val fastGoal by model.fastGoal.collectAsStateWithLifecycle()
+    val weightGoal by model.weightGoal.collectAsStateWithLifecycle()
     var dest by rememberSaveable { mutableStateOf(Dest.Home) }
     val clockVisible = dest == Dest.Home || dest == Dest.Today
     val now = rememberNow(running = clockVisible && snapshot.active != null)
@@ -107,6 +125,10 @@ fun FallowApp(model: FallowViewModel) {
             theme = theme,
             onDest = { dest = it },
             onStart = model::startFast,
+            fastGoal = fastGoal,
+            onFastGoal = model::selectFastGoal,
+            weightGoal = weightGoal,
+            onWeightGoal = model::setWeightGoal,
             onStartDry = model::startDry,
             onEndDry = model::endDry,
             onEnd = model::endFast,
@@ -163,7 +185,7 @@ private fun FallowScaffold(
     unit: WeightUnit,
     theme: ThemeMode,
     onDest: (Dest) -> Unit,
-    onStart: () -> Unit,
+    onStart: (Long) -> Unit,
     onStartDry: () -> Unit,
     onEndDry: () -> Unit,
     onEnd: () -> Unit,
@@ -176,6 +198,10 @@ private fun FallowScaffold(
     onTheme: (ThemeMode) -> Unit,
     clockStyle: ClockStyle = ClockStyle.Digital,
     onClockStyle: (ClockStyle) -> Unit = {},
+    fastGoal: Long = 0L,
+    onFastGoal: (Long) -> Unit = {},
+    weightGoal: Int = 0,
+    onWeightGoal: (Int) -> Unit = {},
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -217,13 +243,16 @@ private fun FallowScaffold(
                         unit = unit,
                         clockStyle = clockStyle,
                         onClockStyle = onClockStyle,
+                        fastGoal = fastGoal,
+                        onFastGoal = onFastGoal,
+                        weightGoal = weightGoal,
                         onStart = onStart,
                         modifier = Modifier.weight(1f),
                     )
                     Dest.Today -> {
                         val active = snapshot.active
                         if (active == null) {
-                            IdleFast(onStart, Modifier.weight(1f))
+                            IdleFast(fastGoal, onFastGoal, onStart, Modifier.weight(1f))
                         } else {
                             RunningFast(
                                 fast = active,
@@ -239,7 +268,9 @@ private fun FallowScaffold(
                     Dest.Weight -> WeightScreen(
                         weights = snapshot.weights,
                         unit = unit,
+                        goalGrams = weightGoal,
                         onSave = onWeight,
+                        onGoal = onWeightGoal,
                         onDelete = onDeleteWeight,
                         modifier = Modifier.weight(1f),
                     )
@@ -308,11 +339,27 @@ private fun HomeScreen(
     unit: WeightUnit,
     clockStyle: ClockStyle,
     onClockStyle: (ClockStyle) -> Unit,
-    onStart: () -> Unit,
+    fastGoal: Long,
+    onFastGoal: (Long) -> Unit,
+    weightGoal: Int,
+    onStart: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val active = snapshot.active
-    val lengths = FastMath.completedFastMillisOldestFirst(snapshot.history)
+    var fastRange by rememberSaveable { mutableStateOf(FastRange.Seven) }
+    var weightRange by rememberSaveable { mutableStateOf(WeightRange.Week) }
+    val oldestFasts = snapshot.history.asReversed()
+    val shownFasts = when (fastRange) {
+        FastRange.Seven -> oldestFasts.takeLast(7)
+        FastRange.Month -> oldestFasts.filter { it.endedAt >= FastMath.spanStart(now, 30) }
+        FastRange.All -> oldestFasts
+    }
+    val shownWeights = when (weightRange) {
+        WeightRange.Week -> snapshot.weights.filter { it.at >= FastMath.spanStart(now, 7) }
+        WeightRange.Month -> snapshot.weights.filter { it.at >= FastMath.spanStart(now, 30) }
+        WeightRange.All -> snapshot.weights
+    }
+    val stats = FastMath.fastStats(snapshot.history, active, now)
     Column(
         modifier
             .verticalScroll(rememberScrollState())
@@ -343,8 +390,9 @@ private fun HomeScreen(
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    PresetPicker(fastGoal, onFastGoal, Modifier.padding(top = 12.dp))
                     Button(
-                        onClick = onStart,
+                        onClick = { onStart(fastGoal) },
                         modifier = Modifier.padding(top = 16.dp).fillMaxWidth(),
                     ) {
                         Text(stringResource(R.string.start))
@@ -352,8 +400,8 @@ private fun HomeScreen(
                 } else {
                     val elapsed = FastMath.elapsedMillis(active.startedAt, now)
                     val spoken = stringResource(R.string.elapsed) + ", " + FastMath.spokenElapsed(elapsed)
-                    if (clockStyle == ClockStyle.Analog) {
-                        Column(
+                    when (clockStyle) {
+                        ClockStyle.Analog -> Column(
                             Modifier
                                 .padding(top = 8.dp)
                                 .fillMaxWidth()
@@ -369,8 +417,13 @@ private fun HomeScreen(
                                 style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
                             )
                         }
-                    } else {
-                        Text(
+                        ClockStyle.Ring -> StageRing(
+                            elapsed = elapsed,
+                            goalMillis = active.goalMillis,
+                            spoken = spoken,
+                            modifier = Modifier.padding(top = 8.dp).fillMaxWidth().height(240.dp),
+                        )
+                        ClockStyle.Digital -> Text(
                             text = FastMath.formatElapsed(elapsed),
                             modifier = Modifier
                                 .padding(top = 8.dp)
@@ -383,6 +436,7 @@ private fun HomeScreen(
                         modifier = Modifier.padding(top = 8.dp),
                         style = MaterialTheme.typography.titleLarge,
                     )
+                    GoalStatus(elapsed, active.goalMillis)
                     Text(
                         text = stringResource(R.string.started_at, FastMath.formatDateTime(active.startedAt)),
                         modifier = Modifier.padding(top = 4.dp),
@@ -403,20 +457,31 @@ private fun HomeScreen(
                 }
             }
         }
+        StatsCard(stats, Modifier.padding(top = 16.dp).fillMaxWidth())
         TrendCard(
             title = stringResource(R.string.trend_fasts),
             modifier = Modifier.padding(top = 16.dp).fillMaxWidth(),
         ) {
-            if (lengths.isEmpty()) {
+            RangeChoice(
+                options = FastRange.entries.map { stringResource(it.label) },
+                selected = fastRange.ordinal,
+                onSelect = { fastRange = FastRange.entries[it] },
+            )
+            if (shownFasts.isEmpty()) {
                 Text(
-                    text = stringResource(R.string.history_empty_body),
+                    text = stringResource(
+                        if (snapshot.history.isEmpty()) R.string.history_empty_body else R.string.range_empty,
+                    ),
+                    modifier = Modifier.padding(top = 12.dp),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                val newest = snapshot.history.first()
+                val newest = shownFasts.last()
+                val newestLength = FastMath.elapsedMillis(newest.startedAt, newest.endedAt)
                 Text(
-                    text = FastMath.formatHoursMinutes(lengths.last()),
+                    text = FastMath.formatHoursMinutes(newestLength),
+                    modifier = Modifier.padding(top = 12.dp),
                     style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
                 )
                 Text(
@@ -424,30 +489,48 @@ private fun HomeScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                TrendLine(
-                    values = lengths.map { it.toFloat() },
-                    startLabel = FastMath.formatHoursMinutes(lengths.first()),
-                    endLabel = FastMath.formatHoursMinutes(lengths.last()),
-                )
+                if (fastRange == FastRange.Seven) {
+                    LengthBars(
+                        shownFasts.map { FastMath.elapsedMillis(it.startedAt, it.endedAt) },
+                        Modifier.padding(top = 12.dp).fillMaxWidth(),
+                    )
+                } else {
+                    TrendLine(
+                        values = shownFasts.map { FastMath.elapsedMillis(it.startedAt, it.endedAt).toFloat() },
+                        startLabel = FastMath.formatHoursMinutes(
+                            FastMath.elapsedMillis(shownFasts.first().startedAt, shownFasts.first().endedAt),
+                        ),
+                        endLabel = FastMath.formatHoursMinutes(newestLength),
+                    )
+                }
             }
         }
         TrendCard(
             title = stringResource(R.string.nav_weight),
             modifier = Modifier.padding(top = 16.dp).fillMaxWidth(),
         ) {
-            if (snapshot.weights.isEmpty()) {
+            RangeChoice(
+                options = WeightRange.entries.map { stringResource(it.label) },
+                selected = weightRange.ordinal,
+                onSelect = { weightRange = WeightRange.entries[it] },
+            )
+            if (shownWeights.isEmpty()) {
                 Text(
-                    text = stringResource(R.string.no_weight),
+                    text = stringResource(
+                        if (snapshot.weights.isEmpty()) R.string.no_weight else R.string.range_empty,
+                    ),
+                    modifier = Modifier.padding(top = 12.dp),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                val latest = snapshot.weights.last()
+                val latest = shownWeights.last()
                 val unitLabel = stringResource(
                     if (unit == WeightUnit.Imperial) R.string.unit_lb else R.string.unit_kg,
                 )
                 Text(
                     text = "${FastMath.formatWeight(latest.grams, unit)} $unitLabel",
+                    modifier = Modifier.padding(top = 12.dp),
                     style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
                 )
                 Text(
@@ -455,14 +538,39 @@ private fun HomeScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (weightGoal > 0) {
+                    Text(
+                        text = stringResource(R.string.weight_goal) +
+                            " " +
+                            FastMath.formatWeight(weightGoal, unit) +
+                            " " +
+                            unitLabel,
+                        modifier = Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
                 TrendLine(
-                    values = snapshot.weights.map { it.grams.toFloat() },
-                    startLabel = FastMath.formatWeight(snapshot.weights.first().grams, unit),
+                    values = shownWeights.map { it.grams.toFloat() },
+                    startLabel = FastMath.formatWeight(shownWeights.first().grams, unit),
                     endLabel = FastMath.formatWeight(latest.grams, unit),
+                    goal = if (weightGoal > 0) weightGoal.toFloat() else null,
                 )
             }
         }
     }
+}
+
+private enum class FastRange(val label: Int) {
+    Seven(R.string.range_seven),
+    Month(R.string.range_month),
+    All(R.string.range_all),
+}
+
+private enum class WeightRange(val label: Int) {
+    Week(R.string.range_week),
+    Month(R.string.range_month),
+    All(R.string.range_all),
 }
 
 @Composable
@@ -486,7 +594,12 @@ private fun TrendCard(
 }
 
 @Composable
-private fun TrendLine(values: List<Float>, startLabel: String, endLabel: String) {
+private fun TrendLine(
+    values: List<Float>,
+    startLabel: String,
+    endLabel: String,
+    goal: Float? = null,
+) {
     if (values.size < 2) return
     Sparkline(
         values,
@@ -496,6 +609,8 @@ private fun TrendLine(values: List<Float>, startLabel: String, endLabel: String)
             .fillMaxWidth()
             .height(96.dp)
             .clearAndSetSemantics {},
+        goal = goal,
+        goalColor = MaterialTheme.colorScheme.tertiary,
     )
     Row(
         Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -532,7 +647,11 @@ private fun ClockStyleToggle(style: ClockStyle, onStyle: (ClockStyle) -> Unit, m
             ) {
                 Text(
                     stringResource(
-                        if (item == ClockStyle.Analog) R.string.clock_analog else R.string.clock_digital,
+                        when (item) {
+                            ClockStyle.Digital -> R.string.clock_digital
+                            ClockStyle.Analog -> R.string.clock_analog
+                            ClockStyle.Ring -> R.string.clock_ring
+                        },
                     ),
                 )
             }
@@ -600,10 +719,255 @@ private fun AnalogFastClock(elapsed: Long, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun IdleFast(onStart: () -> Unit, modifier: Modifier = Modifier) {
+private fun StatsCard(stats: FastStats, modifier: Modifier = Modifier) {
+    Card(modifier) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                text = stringResource(R.string.stats_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (stats.completedCount == 0 && stats.currentStreak == 0) {
+                Text(
+                    text = stringResource(R.string.history_empty_body),
+                    modifier = Modifier.padding(top = 8.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    text = pluralStringResource(R.plurals.stats_fasts, stats.completedCount, stats.completedCount),
+                    modifier = Modifier.padding(top = 8.dp),
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+                if (stats.completedCount > 0) {
+                    Text(
+                        text = stringResource(R.string.stats_average, FastMath.formatHoursMinutes(stats.averageMillis)) +
+                            " · " +
+                            stringResource(R.string.stats_longest, FastMath.formatHoursMinutes(stats.longestMillis)),
+                        modifier = Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.stats_streak, stats.currentStreak) +
+                        " · " +
+                        stringResource(R.string.stats_best, stats.longestStreak),
+                    modifier = Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    text = stringResource(R.string.stats_streak_detail),
+                    modifier = Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RangeChoice(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        options.forEachIndexed { index, label ->
+            SegmentedButton(
+                selected = index == selected,
+                onClick = { onSelect(index) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+            ) {
+                Text(label)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LengthBars(lengths: List<Long>, modifier: Modifier = Modifier) {
+    val max = lengths.maxOf { it }.coerceAtLeast(1L)
+    Row(modifier, verticalAlignment = Alignment.Bottom) {
+        lengths.forEach { length ->
+            val fraction = length.toFloat() / max.toFloat()
+            Column(
+                Modifier.weight(1f).padding(horizontal = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = FastMath.formatHoursMinutes(length),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                )
+                Box(
+                    Modifier
+                        .padding(top = 4.dp)
+                        .fillMaxWidth()
+                        .height(Dp(maxOf(4f, 72f * fraction)))
+                        .background(
+                            MaterialTheme.colorScheme.primary,
+                            RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp),
+                        ),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PresetPicker(selected: Long, onSelect: (Long) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(
+            text = stringResource(R.string.length),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(
+            Modifier.padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FastPresets.choices.forEach { goal ->
+                FilterChip(
+                    selected = goal == selected,
+                    onClick = { onSelect(goal) },
+                    label = { Text(stringResource(presetLabel(goal))) },
+                )
+            }
+        }
+        Text(
+            text = stringResource(presetDetail(selected)),
+            modifier = Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun GoalStatus(elapsed: Long, goalMillis: Long) {
+    val until = FastMath.millisUntilGoal(elapsed, goalMillis) ?: return
+    val goal = FastMath.formatHoursMinutes(goalMillis)
+    val text = if (until > 0L) {
+        stringResource(R.string.goal_left, FastMath.formatHoursMinutes(until), goal)
+    } else {
+        stringResource(R.string.goal_past, goal)
+    }
+    Text(
+        text = text,
+        modifier = Modifier.padding(top = 4.dp),
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun StageRing(
+    elapsed: Long,
+    goalMillis: Long,
+    spoken: String,
+    modifier: Modifier = Modifier,
+) {
+    val untilStage = FastMath.millisUntilNextStage(elapsed)
+    val untilGoal = FastMath.millisUntilGoal(elapsed, goalMillis)
+    val options = ArrayList<Int>(3)
+    options.add(R.string.elapsed)
+    if (untilStage != null) options.add(R.string.readout_next)
+    if (untilGoal != null) options.add(R.string.readout_goal)
+    var index by rememberSaveable { mutableIntStateOf(0) }
+    val shown = options[index % options.size]
+    val value = when (shown) {
+        R.string.readout_next -> FastMath.formatHoursMinutes(untilStage ?: 0L)
+        R.string.readout_goal -> if (untilGoal != null && untilGoal > 0L) {
+            FastMath.formatHoursMinutes(untilGoal)
+        } else {
+            stringResource(R.string.goal_past_short)
+        }
+        else -> FastMath.formatElapsed(elapsed)
+    }
+    val fraction = FastMath.ringFraction(elapsed, goalMillis)
+    val progress = when (FastMath.stage(elapsed)) {
+        FastStage.Anabolic -> MaterialTheme.colorScheme.primary
+        FastStage.Catabolic -> MaterialTheme.colorScheme.tertiary
+        FastStage.Ketogenic -> MaterialTheme.colorScheme.secondary
+        FastStage.DeepKetogenic -> MaterialTheme.colorScheme.primary
+    }
+    val track = MaterialTheme.colorScheme.surfaceVariant
+    Box(
+        modifier
+            .clickable { index = (index + 1) % options.size }
+            .semantics(mergeDescendants = true) { contentDescription = spoken },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = 16.dp.toPx()
+            val diameter = size.minDimension - stroke
+            val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
+            val arc = Size(diameter, diameter)
+            drawArc(
+                color = track,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arc,
+                style = Stroke(width = stroke),
+            )
+            if (fraction > 0f) {
+                drawArc(
+                    color = progress,
+                    startAngle = -90f,
+                    sweepAngle = 360f * fraction,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arc,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                )
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(shown),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+private fun presetLabel(goalMillis: Long): Int = when (goalMillis) {
+    13 * 3_600_000L -> R.string.preset_13
+    16 * 3_600_000L -> R.string.preset_16
+    20 * 3_600_000L -> R.string.preset_20
+    36 * 3_600_000L -> R.string.preset_36
+    else -> R.string.preset_open
+}
+
+private fun presetDetail(goalMillis: Long): Int = when (goalMillis) {
+    13 * 3_600_000L -> R.string.preset_13_detail
+    16 * 3_600_000L -> R.string.preset_16_detail
+    20 * 3_600_000L -> R.string.preset_20_detail
+    36 * 3_600_000L -> R.string.preset_36_detail
+    else -> R.string.preset_open_detail
+}
+
+@Composable
+private fun IdleFast(
+    fastGoal: Long,
+    onFastGoal: (Long) -> Unit,
+    onStart: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(
-        modifier.padding(horizontal = 24.dp),
-        verticalArrangement = Arrangement.Center,
+        modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
@@ -618,8 +982,9 @@ private fun IdleFast(onStart: () -> Unit, modifier: Modifier = Modifier) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+        PresetPicker(fastGoal, onFastGoal, Modifier.padding(top = 16.dp).fillMaxWidth())
         Button(
-            onClick = onStart,
+            onClick = { onStart(fastGoal) },
             modifier = Modifier
                 .padding(top = 24.dp)
                 .fillMaxWidth(),
@@ -665,6 +1030,7 @@ private fun RunningFast(
                 .clearAndSetSemantics { contentDescription = spoken },
             style = timer,
         )
+        GoalStatus(elapsed, fast.goalMillis)
         TextButton(
             onClick = {
                 pickDateTime(context, fast.startedAt) { picked ->
@@ -796,14 +1162,18 @@ private fun StageTrack(stage: FastStage, modifier: Modifier = Modifier) {
 private fun WeightScreen(
     weights: List<WeightRecord>,
     unit: WeightUnit,
+    goalGrams: Int,
     onSave: (Int, Long) -> Unit,
+    onGoal: (Int) -> Unit,
     onDelete: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     var text by rememberSaveable { mutableStateOf("") }
+    var goalText by rememberSaveable { mutableStateOf("") }
     var whenAt by rememberSaveable { mutableLongStateOf(FastMath.startOfDay(System.currentTimeMillis())) }
     val grams = FastMath.parseWeightToGrams(text, unit)
+    val goalParsed = FastMath.parseWeightToGrams(goalText, unit)
     val unitLabel = stringResource(if (unit == WeightUnit.Imperial) R.string.unit_lb else R.string.unit_kg)
     val fieldLabel = stringResource(if (unit == WeightUnit.Imperial) R.string.weight_lb else R.string.weight_kg)
     var pendingId by rememberSaveable { mutableLongStateOf(-1L) }
@@ -847,6 +1217,8 @@ private fun WeightScreen(
                     .padding(top = 16.dp)
                     .fillMaxWidth()
                     .height(96.dp),
+                goal = if (goalGrams > 0) goalGrams.toFloat() else null,
+                goalColor = MaterialTheme.colorScheme.tertiary,
             )
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
@@ -885,6 +1257,50 @@ private fun WeightScreen(
                             contentDescription = stringResource(R.string.delete),
                         )
                     }
+                }
+            }
+        }
+        Text(
+            text = stringResource(R.string.weight_goal),
+            modifier = Modifier.padding(top = 24.dp),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = if (goalGrams > 0) {
+                "${FastMath.formatWeight(goalGrams, unit)} $unitLabel"
+            } else {
+                stringResource(R.string.weight_goal_none)
+            },
+            modifier = Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+        )
+        OutlinedTextField(
+            value = goalText,
+            onValueChange = { next ->
+                if (next.length <= 6 && next.all { it.isDigit() || it == '.' || it == ',' }) goalText = next
+            },
+            modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
+            label = { Text(stringResource(R.string.weight_goal)) },
+            suffix = { Text(unitLabel) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            singleLine = true,
+        )
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = {
+                    if (goalParsed != null) {
+                        onGoal(goalParsed)
+                        goalText = ""
+                    }
+                },
+                enabled = goalParsed != null,
+            ) {
+                Text(stringResource(R.string.save_goal))
+            }
+            if (goalGrams > 0) {
+                TextButton(onClick = { onGoal(0) }) {
+                    Text(stringResource(R.string.clear_goal))
                 }
             }
         }
@@ -964,10 +1380,12 @@ private fun Sparkline(
     values: List<Float>,
     color: androidx.compose.ui.graphics.Color,
     modifier: Modifier,
+    goal: Float? = null,
+    goalColor: androidx.compose.ui.graphics.Color = color,
 ) {
     Canvas(modifier) {
-        val min = values.min()
-        val max = values.max()
+        val min = minOf(values.min(), goal ?: values.min())
+        val max = maxOf(values.max(), goal ?: values.max())
         val span = (max - min).takeIf { it > 0f } ?: 1f
         val pad = 4.dp.toPx()
         val path = Path()
@@ -992,6 +1410,124 @@ private fun Sparkline(
             size.height - pad - ((last - min) / span) * (size.height - pad * 2f)
         }
         drawCircle(color = color, radius = 3.dp.toPx(), center = Offset(size.width, lastY))
+        if (goal != null) {
+            val goalY = if (max == min) {
+                size.height / 2f
+            } else {
+                size.height - pad - ((goal - min) / span) * (size.height - pad * 2f)
+            }
+            drawLine(
+                color = goalColor,
+                start = Offset(0f, goalY),
+                end = Offset(size.width, goalY),
+                strokeWidth = 1.5.dp.toPx(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonthCalendar(fasts: List<Pair<Long, Long>>, modifier: Modifier = Modifier) {
+    val zone = ZoneId.systemDefault()
+    val current = YearMonth.now(zone)
+    var year by rememberSaveable { mutableIntStateOf(current.year) }
+    var month by rememberSaveable { mutableIntStateOf(current.monthValue) }
+    val shown = YearMonth.of(year, month)
+    val weekStart = WeekFields.of(Locale.getDefault()).firstDayOfWeek
+    val cells = FastMath.monthCells(
+        year,
+        month,
+        fasts,
+        System.currentTimeMillis(),
+        zone,
+        weekStart,
+    )
+    val title = shown.month.getDisplayName(TextStyle.FULL_STANDALONE, Locale.getDefault()) + " " + shown.year
+    Column(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = {
+                    val previous = shown.minusMonths(1)
+                    year = previous.year
+                    month = previous.monthValue
+                },
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = stringResource(R.string.calendar_previous),
+                )
+            }
+            Text(
+                text = title,
+                modifier = Modifier.weight(1f),
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            IconButton(
+                onClick = {
+                    val next = shown.plusMonths(1)
+                    year = next.year
+                    month = next.monthValue
+                },
+                enabled = shown < current,
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = stringResource(R.string.calendar_next),
+                )
+            }
+        }
+        Row(Modifier.padding(top = 4.dp)) {
+            repeat(7) { offset ->
+                val day = weekStart.plus(offset.toLong())
+                Text(
+                    text = day.getDisplayName(TextStyle.NARROW_STANDALONE, Locale.getDefault()),
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        val weeks = ArrayList(cells)
+        while (weeks.size % 7 != 0) weeks.add(MonthCell(0, false, false))
+        weeks.chunked(7).forEach { week ->
+            Row(Modifier.padding(top = 4.dp)) {
+                week.forEach { cell ->
+                    Box(
+                        Modifier.weight(1f).height(36.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (cell.day > 0) {
+                            val marked = cell.inFast
+                            Box(
+                                Modifier
+                                    .size(32.dp)
+                                    .background(
+                                        when {
+                                            marked -> MaterialTheme.colorScheme.primary
+                                            cell.today -> MaterialTheme.colorScheme.surfaceVariant
+                                            else -> androidx.compose.ui.graphics.Color.Transparent
+                                        },
+                                        CircleShape,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = cell.day.toString(),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (marked) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1007,34 +1543,28 @@ private fun LogScreen(
     var pendingId by rememberSaveable { mutableLongStateOf(-1L) }
     val pending = history.firstOrNull { it.id == pendingId }
     Column(modifier) {
-        if (history.isEmpty()) {
-            Column(
-                Modifier
-                    .weight(1f)
-                    .padding(horizontal = 24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            MonthCalendar(occupied, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            if (history.isEmpty()) {
                 Text(
                     text = stringResource(R.string.history_empty),
+                    modifier = Modifier.padding(horizontal = 24.dp).padding(top = 24.dp).fillMaxWidth(),
                     style = MaterialTheme.typography.headlineSmall,
                     textAlign = TextAlign.Center,
                 )
                 Text(
                     text = stringResource(R.string.history_empty_body),
-                    modifier = Modifier.padding(top = 8.dp),
+                    modifier = Modifier.padding(horizontal = 24.dp).padding(top = 8.dp).fillMaxWidth(),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
             }
-        } else {
-            Column(
-                Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                history.forEachIndexed { index, fast ->
+            history.forEachIndexed { index, fast ->
                     if (index > 0) HorizontalDivider()
                     val detail = if (fast.longestDryMillis > 0L) {
                         stringResource(R.string.log_dry, FastMath.formatHoursMinutes(fast.longestDryMillis))
@@ -1070,7 +1600,6 @@ private fun LogScreen(
                             }
                         },
                     )
-                }
             }
         }
         Button(
@@ -1389,7 +1918,7 @@ private fun HomePreview() {
             now = end + 14 * 3_600_000L + 22 * 60_000L,
             unit = WeightUnit.Metric,
             onDest = {},
-            onStart = {},
+            onStart = { _ -> },
             onStartDry = {},
             onEndDry = {},
             theme = ThemeMode.System,
@@ -1417,7 +1946,7 @@ private fun IdlePreview() {
             now = 0L,
             unit = WeightUnit.Metric,
             onDest = {},
-            onStart = {},
+            onStart = { _ -> },
             onStartDry = {},
             onEndDry = {},
             theme = ThemeMode.System,
@@ -1453,7 +1982,7 @@ private fun RunningPreview() {
             now = start + 14 * 3_600_000L + 22 * 60_000L,
             unit = WeightUnit.Metric,
             onDest = {},
-            onStart = {},
+            onStart = { _ -> },
             onStartDry = {},
             onEndDry = {},
             theme = ThemeMode.System,
@@ -1490,7 +2019,7 @@ private fun WeightPreview() {
             now = start,
             unit = WeightUnit.Imperial,
             onDest = {},
-            onStart = {},
+            onStart = { _ -> },
             onStartDry = {},
             onEndDry = {},
             theme = ThemeMode.System,
@@ -1526,7 +2055,7 @@ private fun LogPreview() {
             now = end,
             unit = WeightUnit.Metric,
             onDest = {},
-            onStart = {},
+            onStart = { _ -> },
             onStartDry = {},
             onEndDry = {},
             theme = ThemeMode.System,

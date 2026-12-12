@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.DayOfWeek
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -167,8 +168,74 @@ class FastMathTest {
         assertFalse(FastMath.isValidDryInside(1 * hour, 9 * hour, 0L, 2 * hour))
     }
 
-    private fun assertHands(hands: ClockHands, hour: Float, minute: Float, second: Float) {
-        assertEquals(hour, hands.hourDegrees, 0.01f)
+    @Test
+    fun statsUseCompletedFastsAndATwentyFourHourStreak() {
+        val first = FastSummary(1, 0L, 16 * hour, 0L, 0L)
+        val second = FastSummary(2, 20 * hour, 40 * hour, 0L, 0L)
+        val third = FastSummary(3, 64 * hour, 80 * hour, 0L, 0L)
+        val history = listOf(third, second, first)
+        val during = FastMath.fastStats(history, null, 81 * hour)
+        assertEquals(3, during.completedCount)
+        assertEquals(20 * hour, during.longestMillis)
+        assertEquals((16 + 20 + 16) * hour / 3, during.averageMillis)
+        assertEquals(1, during.currentStreak)
+        assertEquals(2, during.longestStreak)
+        val lapsed = FastMath.fastStats(history, null, 80 * hour + 24 * hour)
+        assertEquals(0, lapsed.currentStreak)
+        assertEquals(2, lapsed.longestStreak)
+        val open = FastRecord(4, 82 * hour, 16 * hour)
+        val running = FastMath.fastStats(history, open, 87 * hour)
+        assertEquals(3, running.completedCount)
+        assertEquals(2, running.currentStreak)
+        val onlyOpen = FastMath.fastStats(emptyList(), FastRecord(1, 0L, 0L), 5 * hour)
+        assertEquals(0, onlyOpen.completedCount)
+        assertEquals(0L, onlyOpen.averageMillis)
+        assertEquals(1, onlyOpen.currentStreak)
+        assertEquals(1, onlyOpen.longestStreak)
+    }
+
+    @Test
+    fun ringFollowsTheGoalOrTheFirstDay() {
+        assertEquals(0.5f, FastMath.ringFraction(12 * hour, 0L), 0.001f)
+        assertEquals(1f, FastMath.ringFraction(30 * hour, 0L), 0.001f)
+        assertEquals(0.5f, FastMath.ringFraction(8 * hour, 16 * hour), 0.001f)
+        assertNull(FastMath.millisUntilGoal(8 * hour, 0L))
+        assertEquals(8 * hour, FastMath.millisUntilGoal(8 * hour, 16 * hour))
+        assertTrue(FastMath.millisUntilGoal(17 * hour, 16 * hour)!! < 0L)
+        assertEquals(0L, FastPresets.orZero(12 * hour))
+        assertEquals(16 * hour, FastPresets.orZero(16 * hour))
+    }
+
+    @Test
+    fun monthMarksDaysAFastTouchesAndSkipsATouchingMidnight() {
+        val zone = ZoneId.of("America/New_York")
+        val start = ZonedDateTime.of(2026, 12, 10, 22, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val end = ZonedDateTime.of(2026, 12, 11, 10, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val midnight = ZonedDateTime.of(2026, 12, 12, 0, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val evening = ZonedDateTime.of(2026, 12, 11, 22, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val today = ZonedDateTime.of(2026, 12, 12, 15, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val cells = FastMath.monthCells(
+            2026,
+            12,
+            listOf(start to end, evening to midnight),
+            today,
+            zone,
+            DayOfWeek.MONDAY,
+        )
+        assertEquals(0, cells.first().day)
+        assertEquals(1, cells[1].day)
+        assertTrue(cells.first { it.day == 10 }.inFast)
+        assertTrue(cells.first { it.day == 11 }.inFast)
+        assertFalse(cells.first { it.day == 12 }.inFast)
+        assertTrue(cells.first { it.day == 12 }.today)
+        assertFalse(cells.first { it.day == 9 }.inFast)
+        val window = FastMath.spanStart(today, 7, zone)
+        val sixth = ZonedDateTime.of(2026, 12, 6, 0, 0, 0, 0, zone).toInstant().toEpochMilli()
+        assertEquals(sixth, window)
+    }
+
+    private fun assertHands(hands: ClockHands, hourDegrees: Float, minute: Float, second: Float) {
+        assertEquals(hourDegrees, hands.hourDegrees, 0.01f)
         assertEquals(minute, hands.minuteDegrees, 0.01f)
         assertEquals(second, hands.secondDegrees, 0.01f)
     }

@@ -20,8 +20,9 @@ class FallowRepository(context: Context) {
         submit {}
     }
 
-    fun startFast() {
-        submit { db.startFast(System.currentTimeMillis()) }
+    fun startFast(goalMillis: Long) {
+        val goal = FastPresets.orZero(goalMillis)
+        submit { db.startFast(System.currentTimeMillis(), goal) }
     }
 
     fun endFast() {
