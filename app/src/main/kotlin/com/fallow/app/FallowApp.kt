@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timer
@@ -42,6 +43,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -70,6 +74,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -77,6 +83,7 @@ import kotlinx.coroutines.delay
 import java.util.Calendar
 
 private enum class Dest(val label: Int, val icon: ImageVector) {
+    Home(R.string.nav_home, Icons.Filled.Home),
     Today(R.string.nav_today, Icons.Filled.Timer),
     Weight(R.string.nav_weight, Icons.Filled.MonitorWeight),
     Log(R.string.nav_log, Icons.Filled.History),
@@ -87,8 +94,10 @@ fun FallowApp(model: FallowViewModel) {
     val snapshot by model.state.collectAsStateWithLifecycle()
     val unit by model.weightUnit.collectAsStateWithLifecycle()
     val theme by model.themeMode.collectAsStateWithLifecycle()
-    var dest by rememberSaveable { mutableStateOf(Dest.Today) }
-    val now = rememberNow(running = dest == Dest.Today && snapshot.active != null)
+    val clock by model.clockStyle.collectAsStateWithLifecycle()
+    var dest by rememberSaveable { mutableStateOf(Dest.Home) }
+    val clockVisible = dest == Dest.Home || dest == Dest.Today
+    val now = rememberNow(running = clockVisible && snapshot.active != null)
     FallowTheme(theme) {
         FallowScaffold(
             dest = dest,
@@ -116,13 +125,15 @@ fun FallowApp(model: FallowViewModel) {
             onDeleteWeight = model::deleteWeight,
             onUnit = model::setWeightUnit,
             onTheme = model::setThemeMode,
+            clockStyle = clock,
+            onClockStyle = model::setClockStyle,
         )
     }
 }
 
 /**
  * The clock is the difference between now and the fast's start.
- * This loop runs only while Today is visible and the activity is at least started.
+ * This loop runs only while Home or Today is visible and the activity is at least started.
  */
 @Composable
 private fun rememberNow(running: Boolean): Long {
@@ -163,10 +174,13 @@ private fun FallowScaffold(
     onDeleteWeight: (Long) -> Unit,
     onUnit: (WeightUnit) -> Unit,
     onTheme: (ThemeMode) -> Unit,
+    clockStyle: ClockStyle = ClockStyle.Digital,
+    onClockStyle: (ClockStyle) -> Unit = {},
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
-    val fasting = snapshot.ready && snapshot.active != null && dest == Dest.Today
+    val fasting = snapshot.ready && snapshot.active != null &&
+        (dest == Dest.Home || dest == Dest.Today)
     Scaffold(
         topBar = {
             TopAppBar(
@@ -197,6 +211,15 @@ private fun FallowScaffold(
         Column(Modifier.padding(padding).fillMaxSize()) {
             if (snapshot.ready) {
                 when (dest) {
+                    Dest.Home -> HomeScreen(
+                        snapshot = snapshot,
+                        now = now,
+                        unit = unit,
+                        clockStyle = clockStyle,
+                        onClockStyle = onClockStyle,
+                        onStart = onStart,
+                        modifier = Modifier.weight(1f),
+                    )
                     Dest.Today -> {
                         val active = snapshot.active
                         if (active == null) {
@@ -274,6 +297,305 @@ private fun FallowScaffold(
     }
     if (showSettings) {
         SettingsDialog(unit, theme, onUnit, onTheme) { showSettings = false }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HomeScreen(
+    snapshot: FallowSnapshot,
+    now: Long,
+    unit: WeightUnit,
+    clockStyle: ClockStyle,
+    onClockStyle: (ClockStyle) -> Unit,
+    onStart: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val active = snapshot.active
+    val lengths = FastMath.completedFastMillisOldestFirst(snapshot.history)
+    Column(
+        modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 8.dp),
+    ) {
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text(
+                    text = stringResource(R.string.elapsed),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ClockStyleToggle(
+                    style = clockStyle,
+                    onStyle = onClockStyle,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                if (active == null) {
+                    Text(
+                        text = stringResource(R.string.idle_title),
+                        modifier = Modifier.padding(top = 16.dp),
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                    Text(
+                        text = stringResource(R.string.idle_body),
+                        modifier = Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(
+                        onClick = onStart,
+                        modifier = Modifier.padding(top = 16.dp).fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.start))
+                    }
+                } else {
+                    val elapsed = FastMath.elapsedMillis(active.startedAt, now)
+                    val spoken = stringResource(R.string.elapsed) + ", " + FastMath.spokenElapsed(elapsed)
+                    if (clockStyle == ClockStyle.Analog) {
+                        Column(
+                            Modifier
+                                .padding(top = 8.dp)
+                                .fillMaxWidth()
+                                .clearAndSetSemantics { contentDescription = spoken },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            AnalogFastClock(
+                                elapsed = elapsed,
+                                modifier = Modifier.fillMaxWidth().height(240.dp),
+                            )
+                            Text(
+                                text = FastMath.formatElapsed(elapsed),
+                                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = FastMath.formatElapsed(elapsed),
+                            modifier = Modifier
+                                .padding(top = 8.dp)
+                                .clearAndSetSemantics { contentDescription = spoken },
+                            style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
+                        )
+                    }
+                    Text(
+                        text = stringResource(StageText.title(FastMath.stage(elapsed))),
+                        modifier = Modifier.padding(top = 8.dp),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Text(
+                        text = stringResource(R.string.started_at, FastMath.formatDateTime(active.startedAt)),
+                        modifier = Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val drying = snapshot.dry.any { it.endedAt == null }
+                    if (drying) {
+                        Text(
+                            text = stringResource(R.string.dry_title) +
+                                " " +
+                                FastMath.formatElapsed(FastMath.currentDryMillis(snapshot.dry, now)),
+                            modifier = Modifier.padding(top = 4.dp),
+                            style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+        }
+        TrendCard(
+            title = stringResource(R.string.trend_fasts),
+            modifier = Modifier.padding(top = 16.dp).fillMaxWidth(),
+        ) {
+            if (lengths.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.history_empty_body),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                val newest = snapshot.history.first()
+                Text(
+                    text = FastMath.formatHoursMinutes(lengths.last()),
+                    style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                )
+                Text(
+                    text = FastMath.formatDay(newest.endedAt),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TrendLine(
+                    values = lengths.map { it.toFloat() },
+                    startLabel = FastMath.formatHoursMinutes(lengths.first()),
+                    endLabel = FastMath.formatHoursMinutes(lengths.last()),
+                )
+            }
+        }
+        TrendCard(
+            title = stringResource(R.string.nav_weight),
+            modifier = Modifier.padding(top = 16.dp).fillMaxWidth(),
+        ) {
+            if (snapshot.weights.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.no_weight),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                val latest = snapshot.weights.last()
+                val unitLabel = stringResource(
+                    if (unit == WeightUnit.Imperial) R.string.unit_lb else R.string.unit_kg,
+                )
+                Text(
+                    text = "${FastMath.formatWeight(latest.grams, unit)} $unitLabel",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                )
+                Text(
+                    text = FastMath.formatDay(latest.at),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TrendLine(
+                    values = snapshot.weights.map { it.grams.toFloat() },
+                    startLabel = FastMath.formatWeight(snapshot.weights.first().grams, unit),
+                    endLabel = FastMath.formatWeight(latest.grams, unit),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrendCard(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Card(modifier) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Column(Modifier.padding(top = 8.dp)) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrendLine(values: List<Float>, startLabel: String, endLabel: String) {
+    if (values.size < 2) return
+    Sparkline(
+        values,
+        MaterialTheme.colorScheme.primary,
+        Modifier
+            .padding(top = 12.dp)
+            .fillMaxWidth()
+            .height(96.dp)
+            .clearAndSetSemantics {},
+    )
+    Row(
+        Modifier.fillMaxWidth().padding(top = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = startLabel,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = endLabel,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    Text(
+        text = stringResource(R.string.trend_order),
+        modifier = Modifier.padding(top = 4.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ClockStyleToggle(style: ClockStyle, onStyle: (ClockStyle) -> Unit, modifier: Modifier = Modifier) {
+    SingleChoiceSegmentedButtonRow(modifier.fillMaxWidth()) {
+        ClockStyle.entries.forEachIndexed { index, item ->
+            SegmentedButton(
+                selected = style == item,
+                onClick = { onStyle(item) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = ClockStyle.entries.size),
+            ) {
+                Text(
+                    stringResource(
+                        if (item == ClockStyle.Analog) R.string.clock_analog else R.string.clock_digital,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnalogFastClock(elapsed: Long, modifier: Modifier = Modifier) {
+    val hands = FastMath.clockHands(elapsed)
+    val ring = MaterialTheme.colorScheme.outline
+    val tick = MaterialTheme.colorScheme.onSurfaceVariant
+    val hand = MaterialTheme.colorScheme.onSurface
+    val second = MaterialTheme.colorScheme.primary
+    Canvas(modifier) {
+        val radius = size.minDimension / 2f - 2.dp.toPx()
+        val center = Offset(size.width / 2f, size.height / 2f)
+        fun point(degrees: Float, length: Float): Offset {
+            val radians = Math.toRadians(degrees.toDouble() - 90.0)
+            return Offset(
+                center.x + cos(radians).toFloat() * length,
+                center.y + sin(radians).toFloat() * length,
+            )
+        }
+        drawCircle(
+            color = ring,
+            radius = radius,
+            center = center,
+            style = Stroke(width = 1.5.dp.toPx()),
+        )
+        for (index in 0 until 12) {
+            val outer = radius - 8.dp.toPx()
+            val inner = outer - if (index % 3 == 0) 14.dp.toPx() else 8.dp.toPx()
+            drawLine(
+                color = tick,
+                start = point(index * 30f, inner),
+                end = point(index * 30f, outer),
+                strokeWidth = if (index % 3 == 0) 2.dp.toPx() else 1.dp.toPx(),
+                cap = StrokeCap.Round,
+            )
+        }
+        drawLine(
+            color = hand,
+            start = center,
+            end = point(hands.hourDegrees, radius * 0.48f),
+            strokeWidth = 4.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = hand,
+            start = center,
+            end = point(hands.minuteDegrees, radius * 0.70f),
+            strokeWidth = 2.5.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = second,
+            start = center,
+            end = point(hands.secondDegrees, radius * 0.78f),
+            strokeWidth = 1.5.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+        drawCircle(color = second, radius = 4.dp.toPx(), center = center)
     }
 }
 
@@ -519,7 +841,7 @@ private fun WeightScreen(
         if (weights.size >= 2) {
             val line = MaterialTheme.colorScheme.primary
             Sparkline(
-                weights.map { it.grams },
+                weights.map { it.grams.toFloat() },
                 line,
                 Modifier
                     .padding(top = 16.dp)
@@ -639,18 +961,18 @@ private fun WeightScreen(
 
 @Composable
 private fun Sparkline(
-    grams: List<Int>,
+    values: List<Float>,
     color: androidx.compose.ui.graphics.Color,
     modifier: Modifier,
 ) {
     Canvas(modifier) {
-        val min = grams.min().toFloat()
-        val max = grams.max().toFloat()
+        val min = values.min()
+        val max = values.max()
         val span = (max - min).takeIf { it > 0f } ?: 1f
         val pad = 4.dp.toPx()
         val path = Path()
-        grams.forEachIndexed { index, value ->
-            val x = if (grams.size == 1) 0f else index / (grams.lastIndex).toFloat() * size.width
+        values.forEachIndexed { index, value ->
+            val x = if (values.size == 1) 0f else index / (values.lastIndex).toFloat() * size.width
             val y = if (max == min) {
                 size.height / 2f
             } else {
@@ -663,7 +985,7 @@ private fun Sparkline(
             color = color,
             style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
         )
-        val last = grams.last().toFloat()
+        val last = values.last()
         val lastY = if (max == min) {
             size.height / 2f
         } else {
@@ -1040,6 +1362,49 @@ private fun pickDateTime(context: android.content.Context, initial: Long, onPick
     ).apply {
         datePicker.maxDate = System.currentTimeMillis()
     }.show()
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+private fun HomePreview() {
+    val start = 1_700_000_000_000L
+    val end = start + 18 * 3_600_000L
+    FallowTheme {
+        FallowScaffold(
+            dest = Dest.Home,
+            snapshot = FallowSnapshot(
+                ready = true,
+                active = FastRecord(3, end, 0L),
+                dry = listOf(DryInterval(end + 2 * 3_600_000L, null)),
+                history = listOf(
+                    FastSummary(2, start + 86_400_000L, start + 86_400_000L + 20 * 3_600_000L, 0L, 0L),
+                    FastSummary(1, start, end, 0L, 0L),
+                ),
+                weights = listOf(
+                    WeightRecord(1, start, 73_200),
+                    WeightRecord(2, start + 86_400_000L, 72_600),
+                    WeightRecord(3, start + 2 * 86_400_000L, 72_400),
+                ),
+            ),
+            now = end + 14 * 3_600_000L + 22 * 60_000L,
+            unit = WeightUnit.Metric,
+            onDest = {},
+            onStart = {},
+            onStartDry = {},
+            onEndDry = {},
+            theme = ThemeMode.System,
+            onEnd = {},
+            onEditStart = { true },
+            onWeight = { _, _ -> },
+            onAddPast = { _, _, _, _ -> },
+            onDeleteFast = {},
+            onDeleteWeight = {},
+            onUnit = {},
+            onTheme = {},
+            clockStyle = ClockStyle.Analog,
+            onClockStyle = {},
+        )
+    }
 }
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)

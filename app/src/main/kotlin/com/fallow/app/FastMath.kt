@@ -10,6 +10,15 @@ enum class WeightUnit { Metric, Imperial }
 /** Clock-only guide. Anabolic to 4h, catabolic to 16h, ketogenic to 24h, then deep ketogenic. */
 enum class FastStage { Anabolic, Catabolic, Ketogenic, DeepKetogenic }
 
+/** How Home draws the open fast. The preference stores [name]. */
+enum class ClockStyle { Digital, Analog }
+
+/**
+ * Hands on a 12-hour face, degrees clockwise from 12.
+ * A fast longer than 12 hours uses the same face again. The full elapsed text stays beside it.
+ */
+data class ClockHands(val hourDegrees: Float, val minuteDegrees: Float, val secondDegrees: Float)
+
 /** Elapsed time is always a difference of timestamps. Nothing here schedules work. */
 object FastMath {
     private const val GRAMS_PER_POUND = 453.59237
@@ -21,6 +30,22 @@ object FastMath {
     private const val KETOGENIC_END = 24 * HOUR_MILLIS
 
     fun elapsedMillis(start: Long, end: Long): Long = (end - start).coerceAtLeast(0L)
+
+    /** Completed fasts, oldest first. [history] arrives newest first. */
+    fun completedFastMillisOldestFirst(history: List<FastSummary>): List<Long> =
+        history.asReversed().map { elapsedMillis(it.startedAt, it.endedAt) }
+
+    fun clockHands(elapsedMillis: Long): ClockHands {
+        val totalSeconds = elapsedMillis.coerceAtLeast(0L) / 1000L
+        val seconds = (totalSeconds % 60L).toFloat()
+        val minutes = ((totalSeconds / 60L) % 60L).toFloat()
+        val hourOnFace = ((totalSeconds / 3600L) % 12L).toFloat()
+        return ClockHands(
+            hourDegrees = (hourOnFace + minutes / 60f + seconds / 3600f) / 12f * 360f,
+            minuteDegrees = (minutes + seconds / 60f) / 60f * 360f,
+            secondDegrees = seconds / 60f * 360f,
+        )
+    }
 
     fun stage(elapsedMillis: Long): FastStage {
         val elapsed = elapsedMillis.coerceAtLeast(0L)

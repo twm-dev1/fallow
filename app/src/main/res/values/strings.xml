@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Fallow</string>
+    <string name="nav_home">Home</string>
     <string name="nav_today">Today</string>
+    <string name="clock_digital">Digital</string>
+    <string name="clock_analog">Analog</string>
+    <string name="trend_fasts">Fasting length</string>
+    <string name="trend_order">Oldest on the left.</string>
     <string name="nav_weight">Weight</string>
     <string name="nav_log">Log</string>
     <string name="idle_title">No fast in progress</string>

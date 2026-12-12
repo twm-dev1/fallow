@@ -12,10 +12,12 @@ class FallowViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences(FallowPrefs.NAME, Context.MODE_PRIVATE)
     private val units = MutableStateFlow(readUnit())
     private val themes = MutableStateFlow(readTheme())
+    private val clocks = MutableStateFlow(readClock())
 
     val state = repository.state
     val weightUnit = units.asStateFlow()
     val themeMode = themes.asStateFlow()
+    val clockStyle = clocks.asStateFlow()
 
     fun setWeightUnit(unit: WeightUnit) {
         prefs.edit().putString(FallowPrefs.UNIT, unit.name).apply()
@@ -29,6 +31,11 @@ class FallowViewModel(app: Application) : AndroidViewModel(app) {
         thread(name = "fallow-milestone", isDaemon = true) {
             MilestoneSync.refresh(application)
         }
+    }
+
+    fun setClockStyle(style: ClockStyle) {
+        prefs.edit().putString(FallowPrefs.CLOCK, style.name).apply()
+        clocks.value = style
     }
 
     fun startFast() = repository.startFast()
@@ -63,4 +70,6 @@ class FallowViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun readTheme(): ThemeMode = FallowPrefs.themeMode(getApplication())
+
+    private fun readClock(): ClockStyle = FallowPrefs.clockStyle(getApplication())
 }

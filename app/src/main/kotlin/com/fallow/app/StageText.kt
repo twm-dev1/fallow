@@ -1,6 +1,6 @@
 package com.fallow.app
 
-/** Shared stage copy for the Today card, the log, the notification, and the widget. */
+/** Shared stage copy for Home, the Today card, the log, the notification, and the widget. */
 object StageText {
     fun title(stage: FastStage): Int = when (stage) {
         FastStage.Anabolic -> R.string.stage_anabolic

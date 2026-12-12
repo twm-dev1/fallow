@@ -76,6 +76,35 @@ class FastMathTest {
     }
 
     @Test
+    fun analogClockHandsFollowElapsedTimeOnATwelveHourFace() {
+        assertHands(FastMath.clockHands(0), 0f, 0f, 0f)
+        assertHands(FastMath.clockHands(-1_000), 0f, 0f, 0f)
+        assertHands(FastMath.clockHands(30_000), 0.25f, 3f, 180f)
+        assertHands(FastMath.clockHands(15 * 60_000), 7.5f, 90f, 0f)
+        assertHands(FastMath.clockHands(3 * hour), 90f, 0f, 0f)
+        assertHands(FastMath.clockHands(12 * hour), 0f, 0f, 0f)
+        assertHands(FastMath.clockHands(14 * hour), 60f, 0f, 0f)
+        assertHands(
+            FastMath.clockHands(15 * hour + 30 * 60_000 + 30_000),
+            105.25f,
+            183f,
+            180f,
+        )
+        assertEquals("14:00:00", FastMath.formatElapsed(14 * hour))
+    }
+
+    @Test
+    fun completedFastsPlotOldestFirst() {
+        val newer = FastSummary(2, 20 * hour, 50 * hour, 0L, 0L)
+        val older = FastSummary(1, 0L, 10 * hour, 0L, 0L)
+        assertEquals(
+            listOf(10 * hour, 30 * hour),
+            FastMath.completedFastMillisOldestFirst(listOf(newer, older)),
+        )
+        assertEquals(emptyList<Long>(), FastMath.completedFastMillisOldestFirst(emptyList()))
+    }
+
+    @Test
     fun elapsedFormatCountsPastTwentyFourHours() {
         assertEquals("00:00:00", FastMath.formatElapsed(0))
         assertEquals("00:01:01", FastMath.formatElapsed(61_000))
@@ -136,5 +165,11 @@ class FastMathTest {
         assertTrue(FastMath.isValidPastFast(1 * hour, 9 * hour, now, existing))
         assertTrue(FastMath.isValidDryInside(1 * hour, 9 * hour, 2 * hour, 4 * hour))
         assertFalse(FastMath.isValidDryInside(1 * hour, 9 * hour, 0L, 2 * hour))
+    }
+
+    private fun assertHands(hands: ClockHands, hour: Float, minute: Float, second: Float) {
+        assertEquals(hour, hands.hourDegrees, 0.01f)
+        assertEquals(minute, hands.minuteDegrees, 0.01f)
+        assertEquals(second, hands.secondDegrees, 0.01f)
     }
 }
