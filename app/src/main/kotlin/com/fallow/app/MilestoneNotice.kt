@@ -24,21 +24,31 @@ object MilestoneNotice {
         manager.createNotificationChannel(channel)
     }
 
-    fun show(context: Context, fast: FastRecord) {
+    fun show(context: Context, fast: FastRecord, kind: AlarmKind = AlarmKind.Stage) {
         if (!canPost(context)) return
         ensureChannel(context)
         val elapsed = FastMath.elapsedMillis(fast.startedAt, System.currentTimeMillis())
-        val stage = FastMath.stage(elapsed)
         val open = PendingIntent.getActivity(
             context,
             0,
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val body = context.getString(StageText.body(stage))
+        val isGoalHit = kind == AlarmKind.Goal && fast.goalMillis > 0L && elapsed >= fast.goalMillis
+        val title: String
+        val body: String
+        if (isGoalHit) {
+            val goalText = FastMath.formatHoursMinutes(fast.goalMillis)
+            title = context.getString(R.string.goal_reached_title, goalText)
+            body = context.getString(R.string.goal_reached_body)
+        } else {
+            val stage = FastMath.stage(elapsed)
+            title = context.getString(StageText.title(stage))
+            body = context.getString(StageText.body(stage))
+        }
         val notification = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_fast)
-            .setContentTitle(context.getString(StageText.title(stage)))
+            .setContentTitle(title)
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setContentIntent(open)

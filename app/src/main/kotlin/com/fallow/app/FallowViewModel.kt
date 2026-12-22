@@ -2,26 +2,33 @@ package com.fallow.app
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import androidx.lifecycle.AndroidViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.concurrent.thread
 
 class FallowViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = FallowRepository(app)
     private val prefs = app.getSharedPreferences(FallowPrefs.NAME, Context.MODE_PRIVATE)
-    private val units = MutableStateFlow(readUnit())
-    private val themes = MutableStateFlow(readTheme())
-    private val clocks = MutableStateFlow(readClock())
-    private val fastGoals = MutableStateFlow(readFastGoal())
-    private val weightGoals = MutableStateFlow(readWeightGoal())
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val units: MutableStateFlow<WeightUnit> = MutableStateFlow(FallowPrefs.weightUnit(app))
+    private val themes: MutableStateFlow<ThemeMode> = MutableStateFlow(FallowPrefs.themeMode(app))
+    private val palettes: MutableStateFlow<ColorPalette> = MutableStateFlow(FallowPrefs.colorPalette(app))
+    private val clocks: MutableStateFlow<ClockStyle> = MutableStateFlow(FallowPrefs.clockStyle(app))
+    private val fastGoals: MutableStateFlow<Long> = MutableStateFlow(FallowPrefs.fastGoal(app))
+    private val weightGoals: MutableStateFlow<Int> = MutableStateFlow(FallowPrefs.weightGoalGrams(app))
 
-    val state = repository.state
-    val weightUnit = units.asStateFlow()
-    val themeMode = themes.asStateFlow()
-    val clockStyle = clocks.asStateFlow()
-    val fastGoal = fastGoals.asStateFlow()
-    val weightGoal = weightGoals.asStateFlow()
+    val state: StateFlow<FallowSnapshot> = repository.state
+    val weightUnit: StateFlow<WeightUnit> = units.asStateFlow()
+    val themeMode: StateFlow<ThemeMode> = themes.asStateFlow()
+    val colorPalette: StateFlow<ColorPalette> = palettes.asStateFlow()
+    val clockStyle: StateFlow<ClockStyle> = clocks.asStateFlow()
+    val fastGoal: StateFlow<Long> = fastGoals.asStateFlow()
+    val weightGoal: StateFlow<Int> = weightGoals.asStateFlow()
 
     fun setWeightUnit(unit: WeightUnit) {
         prefs.edit().putString(FallowPrefs.UNIT, unit.name).apply()
@@ -31,10 +38,13 @@ class FallowViewModel(app: Application) : AndroidViewModel(app) {
     fun setThemeMode(mode: ThemeMode) {
         prefs.edit().putString(FallowPrefs.THEME, mode.name).apply()
         themes.value = mode
-        val application = getApplication<Application>()
-        thread(name = "fallow-milestone", isDaemon = true) {
-            MilestoneSync.refresh(application)
-        }
+        refreshWidget()
+    }
+
+    fun setColorPalette(palette: ColorPalette) {
+        prefs.edit().putString(FallowPrefs.PALETTE, palette.name).apply()
+        palettes.value = palette
+        refreshWidget()
     }
 
     fun setClockStyle(style: ClockStyle) {
@@ -43,9 +53,16 @@ class FallowViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun selectFastGoal(goalMillis: Long) {
-        val goal = FastPresets.orZero(goalMillis)
+        val goal = FastPresets.sanitize(goalMillis)
         prefs.edit().putLong(FallowPrefs.FAST_GOAL, goal).apply()
         fastGoals.value = goal
+    }
+
+    fun updateActiveGoal(goalMillis: Long) {
+        val goal = FastPresets.sanitize(goalMillis)
+        prefs.edit().putLong(FallowPrefs.FAST_GOAL, goal).apply()
+        fastGoals.value = goal
+        repository.setFastGoal(goal)
     }
 
     fun setWeightGoal(grams: Int) {
@@ -54,14 +71,16 @@ class FallowViewModel(app: Application) : AndroidViewModel(app) {
         weightGoals.value = stored
     }
 
-    fun startFast(goalMillis: Long) {
-        val goal = FastPresets.orZero(goalMillis)
+    fun startFast(goalMillis: Long, startedAt: Long? = null) {
+        val goal = FastPresets.sanitize(goalMillis)
         prefs.edit().putLong(FallowPrefs.FAST_GOAL, goal).apply()
         fastGoals.value = goal
-        repository.startFast(goal)
+        repository.startFast(goal, startedAt)
     }
 
-    fun endFast() = repository.endFast()
+    fun endFast(endedAt: Long? = null, mood: FastMood? = null, note: String? = null) {
+        repository.endFast(endedAt, mood, note)
+    }
 
     fun startDry() = repository.startDry()
 
@@ -71,30 +90,103 @@ class FallowViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addWeight(grams: Int, at: Long) = repository.addWeight(grams, at)
 
-    fun addPastFast(startedAt: Long, endedAt: Long, dryStart: Long?, dryEnd: Long?) {
-        repository.addPastFast(startedAt, endedAt, dryStart, dryEnd)
+    fun addPastFast(
+        startedAt: Long,
+        endedAt: Long,
+        goalMillis: Long,
+        mood: FastMood?,
+        note: String?,
+        dryStart: Long?,
+        dryEnd: Long?,
+    ) {
+        repository.addPastFast(startedAt, endedAt, goalMillis, mood, note, dryStart, dryEnd)
+    }
+
+    fun updateFast(
+        id: Long,
+        startedAt: Long,
+        endedAt: Long,
+        goalMillis: Long,
+        mood: FastMood?,
+        note: String?,
+        dryStart: Long?,
+        dryEnd: Long?,
+    ) {
+        repository.updateFast(id, startedAt, endedAt, goalMillis, mood, note, dryStart, dryEnd)
     }
 
     fun deleteFast(id: Long) = repository.deleteFast(id)
 
     fun deleteWeight(id: Long) = repository.deleteWeight(id)
 
+    fun exportToUri(uri: Uri, onResult: (Boolean) -> Unit) {
+        val app = getApplication<Application>()
+        val backupPrefs = BackupPrefs(
+            unit = units.value,
+            theme = themes.value,
+            palette = palettes.value,
+            clockStyle = clocks.value,
+            fastGoalMillis = fastGoals.value,
+            weightGoalGrams = weightGoals.value,
+        )
+        repository.exportBackup(backupPrefs) { json ->
+            val ok = try {
+                app.contentResolver.openOutputStream(uri)?.use { stream ->
+                    stream.write(json.toByteArray(Charsets.UTF_8))
+                } != null
+            } catch (_: Exception) {
+                false
+            }
+            mainHandler.post { onResult(ok) }
+        }
+    }
+
+    fun importFromUri(uri: Uri, onResult: (Boolean) -> Unit) {
+        val app = getApplication<Application>()
+        thread(name = "fallow-import", isDaemon = true) {
+            val json = try {
+                app.contentResolver.openInputStream(uri)?.use { stream ->
+                    stream.readBytes().toString(Charsets.UTF_8)
+                }
+            } catch (_: Exception) {
+                null
+            }
+            if (json == null) {
+                mainHandler.post { onResult(false) }
+                return@thread
+            }
+            repository.importBackup(json) { payload ->
+                if (payload?.prefs != null) {
+                    val p = payload.prefs
+                    prefs.edit()
+                        .putString(FallowPrefs.UNIT, p.unit.name)
+                        .putString(FallowPrefs.THEME, p.theme.name)
+                        .putString(FallowPrefs.PALETTE, p.palette.name)
+                        .putString(FallowPrefs.CLOCK, p.clockStyle.name)
+                        .putLong(FallowPrefs.FAST_GOAL, p.fastGoalMillis)
+                        .putInt(FallowPrefs.WEIGHT_GOAL, p.weightGoalGrams)
+                        .apply()
+                    units.value = p.unit
+                    themes.value = p.theme
+                    palettes.value = p.palette
+                    clocks.value = p.clockStyle
+                    fastGoals.value = p.fastGoalMillis
+                    weightGoals.value = p.weightGoalGrams
+                    refreshWidget()
+                }
+                mainHandler.post { onResult(payload != null) }
+            }
+        }
+    }
+
     override fun onCleared() {
         repository.close()
     }
 
-    private fun readUnit(): WeightUnit {
-        return when (prefs.getString(FallowPrefs.UNIT, WeightUnit.Metric.name)) {
-            WeightUnit.Imperial.name -> WeightUnit.Imperial
-            else -> WeightUnit.Metric
+    private fun refreshWidget() {
+        val application = getApplication<Application>()
+        thread(name = "fallow-milestone", isDaemon = true) {
+            MilestoneSync.refresh(application)
         }
     }
-
-    private fun readTheme(): ThemeMode = FallowPrefs.themeMode(getApplication())
-
-    private fun readClock(): ClockStyle = FallowPrefs.clockStyle(getApplication())
-
-    private fun readFastGoal(): Long = FallowPrefs.fastGoal(getApplication())
-
-    private fun readWeightGoal(): Int = FallowPrefs.weightGoalGrams(getApplication())
 }

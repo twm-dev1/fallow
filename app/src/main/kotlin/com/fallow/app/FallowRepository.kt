@@ -20,13 +20,24 @@ class FallowRepository(context: Context) {
         submit {}
     }
 
-    fun startFast(goalMillis: Long) {
-        val goal = FastPresets.orZero(goalMillis)
-        submit { db.startFast(System.currentTimeMillis(), goal) }
+    fun startFast(goalMillis: Long, startedAt: Long? = null) {
+        val goal = FastPresets.sanitize(goalMillis)
+        submit {
+            val now = System.currentTimeMillis()
+            db.startFast(startedAt ?: now, goal, now)
+        }
     }
 
-    fun endFast() {
-        submit { db.endFast(System.currentTimeMillis()) }
+    fun setFastGoal(goalMillis: Long) {
+        val goal = FastPresets.sanitize(goalMillis)
+        submit { db.setFastGoal(goal) }
+    }
+
+    fun endFast(endedAt: Long? = null, mood: FastMood? = null, note: String? = null) {
+        submit {
+            val now = System.currentTimeMillis()
+            db.endFast(endedAt ?: now, mood, note, now)
+        }
     }
 
     fun startDry() {
@@ -46,8 +57,52 @@ class FallowRepository(context: Context) {
         submit { db.addWeight(at, grams, System.currentTimeMillis()) }
     }
 
-    fun addPastFast(startedAt: Long, endedAt: Long, dryStart: Long?, dryEnd: Long?) {
-        submit { db.addPastFast(startedAt, endedAt, dryStart, dryEnd, System.currentTimeMillis()) }
+    fun addPastFast(
+        startedAt: Long,
+        endedAt: Long,
+        goalMillis: Long,
+        mood: FastMood?,
+        note: String?,
+        dryStart: Long?,
+        dryEnd: Long?,
+    ) {
+        submit {
+            db.addPastFast(
+                startedAt = startedAt,
+                endedAt = endedAt,
+                goalMillis = goalMillis,
+                mood = mood,
+                note = note,
+                dryStart = dryStart,
+                dryEnd = dryEnd,
+                now = System.currentTimeMillis(),
+            )
+        }
+    }
+
+    fun updateFast(
+        id: Long,
+        startedAt: Long,
+        endedAt: Long,
+        goalMillis: Long,
+        mood: FastMood?,
+        note: String?,
+        dryStart: Long?,
+        dryEnd: Long?,
+    ) {
+        submit {
+            db.updateFast(
+                id = id,
+                startedAt = startedAt,
+                endedAt = endedAt,
+                goalMillis = goalMillis,
+                mood = mood,
+                note = note,
+                dryStart = dryStart,
+                dryEnd = dryEnd,
+                now = System.currentTimeMillis(),
+            )
+        }
     }
 
     fun deleteFast(id: Long) {
@@ -56,6 +111,33 @@ class FallowRepository(context: Context) {
 
     fun deleteWeight(id: Long) {
         submit { db.deleteWeight(id) }
+    }
+
+    fun exportBackup(prefs: BackupPrefs, onDone: (String) -> Unit) {
+        executor.execute {
+            val payload = BackupPayload(
+                version = 1,
+                exportedAt = System.currentTimeMillis(),
+                fasts = db.exportAllFasts(),
+                weights = db.exportAllWeights(),
+                prefs = prefs,
+            )
+            onDone(FallowBackup.encode(payload))
+        }
+    }
+
+    fun importBackup(json: String, onDone: (BackupPayload?) -> Unit) {
+        executor.execute {
+            val payload = FallowBackup.decode(json)
+            if (payload != null) {
+                db.replaceAll(payload.fasts, payload.weights)
+                val loaded = db.load()
+                snapshot.value = loaded
+                MilestoneAlarm.sync(appContext, loaded.active)
+                FastWidget.render(appContext, loaded.active, loaded.dry)
+            }
+            onDone(payload)
+        }
     }
 
     fun close() {

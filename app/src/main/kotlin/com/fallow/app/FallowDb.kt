@@ -16,6 +16,9 @@ data class FastSummary(
     val endedAt: Long,
     val goalMillis: Long,
     val longestDryMillis: Long,
+    val mood: FastMood? = null,
+    val note: String? = null,
+    val dryIntervals: List<DryInterval> = emptyList(),
 )
 
 data class FallowSnapshot(
@@ -31,7 +34,7 @@ data class FallowSnapshot(
 }
 
 /** Private SQLite file. Callers stay on one background thread. */
-class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 2) {
+class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 3) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
     }
@@ -43,7 +46,9 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 started_at INTEGER NOT NULL,
                 ended_at INTEGER,
-                goal_millis INTEGER NOT NULL
+                goal_millis INTEGER NOT NULL,
+                mood INTEGER,
+                note TEXT
             )
             """.trimIndent(),
         )
@@ -72,6 +77,10 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createDryTable(db)
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE fast ADD COLUMN mood INTEGER")
+            db.execSQL("ALTER TABLE fast ADD COLUMN note TEXT")
+        }
     }
 
     fun load(): FallowSnapshot {
@@ -96,14 +105,35 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
         )
     }
 
-    fun startFast(now: Long, goalMillis: Long) {
+    fun startFast(startedAt: Long, goalMillis: Long, now: Long = startedAt) {
         val db = writableDatabase
         db.beginTransaction()
         try {
             if (openFastId(db) == null) {
+                val start = startedAt.coerceAtMost(now)
+                val valid = FastMath.isValidActiveStart(start, now, fastRanges(db, now, excludeId = null))
+                if (valid) {
+                    db.execSQL(
+                        "INSERT INTO fast (started_at, ended_at, goal_millis, mood, note) VALUES (?, NULL, ?, NULL, NULL)",
+                        arrayOf<Any>(start, FastPresets.sanitize(goalMillis)),
+                    )
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun setFastGoal(goalMillis: Long) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val fastId = openFastId(db)
+            if (fastId != null) {
                 db.execSQL(
-                    "INSERT INTO fast (started_at, ended_at, goal_millis) VALUES (?, NULL, ?)",
-                    arrayOf<Any>(now, FastPresets.orZero(goalMillis)),
+                    "UPDATE fast SET goal_millis = ? WHERE id = ?",
+                    arrayOf<Any>(FastPresets.sanitize(goalMillis), fastId),
                 )
             }
             db.setTransactionSuccessful()
@@ -112,17 +142,30 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
         }
     }
 
-    fun endFast(now: Long) {
+    fun endFast(endedAt: Long, mood: FastMood? = null, note: String? = null, now: Long = endedAt) {
         val db = writableDatabase
         db.beginTransaction()
         try {
-            val fastId = openFastId(db)
-            if (fastId != null) {
-                closeOpenDry(db, fastId, now)
-                db.execSQL(
-                    "UPDATE fast SET ended_at = ? WHERE id = ?",
-                    arrayOf<Any>(now, fastId),
-                )
+            val open = openFast(db)
+            if (open != null) {
+                val clampedEnd = endedAt.coerceAtMost(now)
+                if (clampedEnd > open.startedAt) {
+                    closeOpenDry(db, open.id, clampedEnd)
+                    // Drop any dry intervals that would end up invalid if endedAt was backdated.
+                    db.execSQL(
+                        "DELETE FROM dry WHERE fast_id = ? AND started_at >= ?",
+                        arrayOf<Any>(open.id, clampedEnd),
+                    )
+                    db.execSQL(
+                        "UPDATE dry SET ended_at = ? WHERE fast_id = ? AND ended_at > ?",
+                        arrayOf<Any>(clampedEnd, open.id, clampedEnd),
+                    )
+                    val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }?.take(500)
+                    db.execSQL(
+                        "UPDATE fast SET ended_at = ?, mood = ?, note = ? WHERE id = ?",
+                        arrayOf<Any?>(clampedEnd, mood?.level, cleanNote, open.id),
+                    )
+                }
             }
             db.setTransactionSuccessful()
         } finally {
@@ -196,7 +239,16 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
         )
     }
 
-    fun addPastFast(startedAt: Long, endedAt: Long, dryStart: Long?, dryEnd: Long?, now: Long) {
+    fun addPastFast(
+        startedAt: Long,
+        endedAt: Long,
+        goalMillis: Long = 0L,
+        mood: FastMood? = null,
+        note: String? = null,
+        dryStart: Long? = null,
+        dryEnd: Long? = null,
+        now: Long = System.currentTimeMillis(),
+    ) {
         val dry = if (dryStart != null && dryEnd != null) dryStart to dryEnd else null
         if (dry != null && !FastMath.isValidDryInside(startedAt, endedAt, dry.first, dry.second)) return
         val db = writableDatabase
@@ -204,9 +256,10 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
         try {
             val ranges = fastRanges(db, now, excludeId = null)
             if (FastMath.isValidPastFast(startedAt, endedAt, now, ranges)) {
+                val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }?.take(500)
                 db.execSQL(
-                    "INSERT INTO fast (started_at, ended_at, goal_millis) VALUES (?, ?, 0)",
-                    arrayOf<Any>(startedAt, endedAt),
+                    "INSERT INTO fast (started_at, ended_at, goal_millis, mood, note) VALUES (?, ?, ?, ?, ?)",
+                    arrayOf<Any?>(startedAt, endedAt, FastPresets.sanitize(goalMillis), mood?.level, cleanNote),
                 )
                 if (dry != null) {
                     val fastId = db.rawQuery("SELECT last_insert_rowid()", null).use { cursor ->
@@ -216,6 +269,43 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
                     db.execSQL(
                         "INSERT INTO dry (fast_id, started_at, ended_at) VALUES (?, ?, ?)",
                         arrayOf<Any>(fastId, dry.first, dry.second),
+                    )
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun updateFast(
+        id: Long,
+        startedAt: Long,
+        endedAt: Long,
+        goalMillis: Long,
+        mood: FastMood?,
+        note: String?,
+        dryStart: Long?,
+        dryEnd: Long?,
+        now: Long,
+    ) {
+        val dry = if (dryStart != null && dryEnd != null) dryStart to dryEnd else null
+        if (dry != null && !FastMath.isValidDryInside(startedAt, endedAt, dry.first, dry.second)) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val ranges = fastRanges(db, now, excludeId = id)
+            if (FastMath.isValidPastFast(startedAt, endedAt, now, ranges)) {
+                val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }?.take(500)
+                db.execSQL(
+                    "UPDATE fast SET started_at = ?, ended_at = ?, goal_millis = ?, mood = ?, note = ? WHERE id = ? AND ended_at IS NOT NULL",
+                    arrayOf<Any?>(startedAt, endedAt, FastPresets.sanitize(goalMillis), mood?.level, cleanNote, id),
+                )
+                db.execSQL("DELETE FROM dry WHERE fast_id = ?", arrayOf<Any>(id))
+                if (dry != null) {
+                    db.execSQL(
+                        "INSERT INTO dry (fast_id, started_at, ended_at) VALUES (?, ?, ?)",
+                        arrayOf<Any>(id, dry.first, dry.second),
                     )
                 }
             }
@@ -238,6 +328,106 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
             "DELETE FROM weight WHERE id = ?",
             arrayOf<Any>(id),
         )
+    }
+
+    fun exportAllFasts(): List<BackupFast> {
+        val db = readableDatabase
+        val rows = ArrayList<BackupFast>()
+        val dryByFast = HashMap<Long, MutableList<DryInterval>>()
+        db.rawQuery("SELECT fast_id, started_at, ended_at FROM dry ORDER BY started_at ASC", null).use { c ->
+            while (c.moveToNext()) {
+                val ended = if (c.isNull(2)) null else c.getLong(2)
+                dryByFast.getOrPut(c.getLong(0)) { ArrayList() }.add(DryInterval(c.getLong(1), ended))
+            }
+        }
+        db.rawQuery(
+            "SELECT id, started_at, ended_at, goal_millis, mood, note FROM fast ORDER BY started_at ASC",
+            null,
+        ).use { c ->
+            while (c.moveToNext()) {
+                val id = c.getLong(0)
+                val ended = if (c.isNull(2)) null else c.getLong(2)
+                val mood = if (c.isNull(4)) null else FastMood.fromLevel(c.getInt(4))
+                val note = if (c.isNull(5)) null else c.getString(5)
+                rows.add(
+                    BackupFast(
+                        startedAt = c.getLong(1),
+                        endedAt = ended,
+                        goalMillis = c.getLong(3),
+                        mood = mood,
+                        note = note,
+                        dry = dryByFast[id].orEmpty(),
+                    ),
+                )
+            }
+        }
+        return rows
+    }
+
+    fun exportAllWeights(): List<BackupWeight> {
+        val db = readableDatabase
+        val rows = ArrayList<BackupWeight>()
+        db.rawQuery("SELECT at, grams FROM weight ORDER BY at ASC, id ASC", null).use { c ->
+            while (c.moveToNext()) {
+                rows.add(BackupWeight(at = c.getLong(0), grams = c.getInt(1)))
+            }
+        }
+        return rows
+    }
+
+    fun replaceAll(fasts: List<BackupFast>, weights: List<BackupWeight>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.execSQL("DELETE FROM dry")
+            db.execSQL("DELETE FROM sip")
+            db.execSQL("DELETE FROM fast")
+            db.execSQL("DELETE FROM weight")
+            var hasActive = false
+            for (fast in fasts) {
+                if (fast.startedAt <= 0L) continue
+                if (fast.endedAt == null) {
+                    if (hasActive) continue
+                    hasActive = true
+                } else if (fast.endedAt <= fast.startedAt) {
+                    continue
+                }
+                val cleanNote = fast.note?.trim()?.takeIf { it.isNotEmpty() }?.take(500)
+                db.execSQL(
+                    "INSERT INTO fast (started_at, ended_at, goal_millis, mood, note) VALUES (?, ?, ?, ?, ?)",
+                    arrayOf<Any?>(
+                        fast.startedAt,
+                        fast.endedAt,
+                        FastPresets.sanitize(fast.goalMillis),
+                        fast.mood?.level,
+                        cleanNote,
+                    ),
+                )
+                val fastId = db.rawQuery("SELECT last_insert_rowid()", null).use { c ->
+                    c.moveToFirst()
+                    c.getLong(0)
+                }
+                for (interval in fast.dry) {
+                    if (interval.startedAt < fast.startedAt) continue
+                    if (interval.endedAt != null && interval.endedAt <= interval.startedAt) continue
+                    if (fast.endedAt != null && interval.endedAt == null) continue
+                    db.execSQL(
+                        "INSERT INTO dry (fast_id, started_at, ended_at) VALUES (?, ?, ?)",
+                        arrayOf<Any?>(fastId, interval.startedAt, interval.endedAt),
+                    )
+                }
+            }
+            for (w in weights) {
+                if (w.grams !in 20_000..400_000) continue
+                db.execSQL(
+                    "INSERT INTO weight (at, grams) VALUES (?, ?)",
+                    arrayOf<Any>(w.at, w.grams),
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     private fun createDryTable(db: SQLiteDatabase) {
@@ -267,12 +457,20 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
         return rows
     }
 
-    private fun openFastId(db: SQLiteDatabase): Long? {
+    private fun openFast(db: SQLiteDatabase): FastRecord? {
         return db.rawQuery(
-            "SELECT id FROM fast WHERE ended_at IS NULL ORDER BY id DESC LIMIT 1",
+            "SELECT id, started_at, goal_millis FROM fast WHERE ended_at IS NULL ORDER BY id DESC LIMIT 1",
             null,
-        ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
+        ).use { cursor ->
+            if (cursor.moveToFirst()) {
+                FastRecord(cursor.getLong(0), cursor.getLong(1), cursor.getLong(2))
+            } else {
+                null
+            }
+        }
     }
+
+    private fun openFastId(db: SQLiteDatabase): Long? = openFast(db)?.id
 
     private fun hasOpenDry(db: SQLiteDatabase, fastId: Long): Boolean {
         return db.rawQuery(
@@ -303,20 +501,38 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
     }
 
     private fun history(db: SQLiteDatabase): List<FastSummary> {
-        data class Row(val id: Long, val startedAt: Long, val endedAt: Long, val goalMillis: Long)
+        data class Row(
+            val id: Long,
+            val startedAt: Long,
+            val endedAt: Long,
+            val goalMillis: Long,
+            val mood: FastMood?,
+            val note: String?,
+        )
         val fasts = ArrayList<Row>()
         db.rawQuery(
             """
-            SELECT id, started_at, ended_at, goal_millis
+            SELECT id, started_at, ended_at, goal_millis, mood, note
             FROM fast
             WHERE ended_at IS NOT NULL
             ORDER BY ended_at DESC
-            LIMIT 200
+            LIMIT 1000
             """.trimIndent(),
             null,
         ).use { cursor ->
             while (cursor.moveToNext()) {
-                fasts.add(Row(cursor.getLong(0), cursor.getLong(1), cursor.getLong(2), cursor.getLong(3)))
+                val mood = if (cursor.isNull(4)) null else FastMood.fromLevel(cursor.getInt(4))
+                val note = if (cursor.isNull(5)) null else cursor.getString(5)
+                fasts.add(
+                    Row(
+                        id = cursor.getLong(0),
+                        startedAt = cursor.getLong(1),
+                        endedAt = cursor.getLong(2),
+                        goalMillis = cursor.getLong(3),
+                        mood = mood,
+                        note = note,
+                    ),
+                )
             }
         }
         if (fasts.isEmpty()) return emptyList()
@@ -333,12 +549,16 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
             }
         }
         return fasts.map { row ->
+            val intervals = dryByFast[row.id].orEmpty()
             FastSummary(
                 id = row.id,
                 startedAt = row.startedAt,
                 endedAt = row.endedAt,
                 goalMillis = row.goalMillis,
-                longestDryMillis = FastMath.longestDryMillis(dryByFast[row.id].orEmpty(), row.endedAt),
+                longestDryMillis = FastMath.longestDryMillis(intervals, row.endedAt),
+                mood = row.mood,
+                note = row.note,
+                dryIntervals = intervals,
             )
         }
     }
@@ -346,7 +566,7 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
     private fun weights(db: SQLiteDatabase): List<WeightRecord> {
         val rows = ArrayList<WeightRecord>()
         db.rawQuery(
-            "SELECT id, at, grams FROM weight ORDER BY at ASC, id ASC LIMIT 180",
+            "SELECT id, at, grams FROM weight ORDER BY at ASC, id ASC LIMIT 1000",
             null,
         ).use { cursor ->
             while (cursor.moveToNext()) {

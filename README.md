@@ -1,8 +1,14 @@
 # Fallow
 
-A local fasting tracker. Start a fast with no set length, or with a 13, 16, 20, or 36 hour goal, and end it when you want. The goal does not stop the fast. Correct its start time, start and stop a dry fast inside it, and record weight or a past fast on the day it happened. Delete a saved weight or a completed fast when the log is wrong. Home shows the open fast as a digital clock, an analog clock, or a stage ring, plus how many fasts you have finished, the recent average, the longest, and the streak. It also charts fasting length and weight for the recent window or the whole record, and a weight goal sits on that chart. The log has a month of days that contained a fast. The clock marks a general stage from the elapsed time: anabolic, catabolic, ketogenic, then deep ketogenic. A home-screen widget shows that elapsed time, and a dry fast while one is running, in the phone's Material colors and the same light, dark, or system choice as the app, and one alarm posts a notification when the next stage begins. The alarm is inexact, so the phone may deliver it a little late while idle. Settings can follow the phone theme or stay light or dark, and weight can be kilograms or pounds.
+A local-only fasting tracker with no account, no network permissions, and no background services. Start an open fast or choose a goal (13h Circadian, 16:8, 18:6, 20:4, 36h Monk, or any custom length from 1 to 168 hours) — the goal guides your ring and alerts without forcing the fast to stop. Adjust your start time or goal mid-fast, backdate a fast you started earlier, track optional dry-fast windows inside a fast, and complete each fast with an editable end time, check-in mood, and optional journal note.
 
-Elapsed time is the difference between two timestamps. Home and Today update once a second only while that screen is open and a fast is running. The widget clock runs in the launcher. The milestone alarm is the only scheduled wake, and it is cleared when the fast ends.
+- **Timer:** Hero stage-colored progress ring (plus Digital and Analog modes), live eating-window counter between fasts, optional dry-fast window tracker, and an interactive Fasting Zones timeline (Anabolic 0–4h, Catabolic 4–16h, Ketogenic 16–24h, Deep Ketogenic 24h+).
+- **History:** Interactive month calendar color-coded by goal met vs fasted days (tap any day to filter), plus full editing and logging of past fasts, moods, notes, and dry windows.
+- **Insights:** Streak, 7-fast average, total hours fasted, goal hit rate, ketosis hours, fasting length charts, check-in mood breakdown, and body weight tracking with goal line and range delta.
+- **Widget & Alerts:** Home-screen widget matching Fallow Editorial or Material You colors with live chronometer, current zone, goal status, and dry-fast counter. A single inexact alarm notifies you when the next zone begins or your goal is reached.
+- **Local Backup & Settings:** Switch between the Warm Editorial palette and Material You dynamic colors (Light, Dark, or System), metric or imperial weight units, and export or restore your entire history as an offline JSON file via Android's document picker.
+
+Elapsed time is always the difference between two timestamps. Timer updates once a second only while open during an active fast. The widget clock runs in the launcher, and the single milestone/goal alarm is cleared when the fast ends.
 
 ## Install with Obtainium
 
@@ -18,7 +24,7 @@ Compare the installed app with these two lines. The second line is the SHA-256 f
 
 ```
 com.fallow.app
-0D:6C:8C:96:9B:D5:AB:E8:D6:DB:46:67:02:60:4D:EE:05:8B:4A:9E:0D:6C:CB:2B:FA:93:27:6C:EA:FB:1E:4D
+0D:68:2D:F5:3C:B9:64:61:06:04:11:21:29:A8:27:B2:8F:AA:60:4B:53:53:61:32:1D:27:5E:89:A4:9F:C6:4C
 ```
 
 The same pair is in `appverifier.txt`. The private key stays on the machine that builds releases. It is not in this repository.

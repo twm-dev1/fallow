@@ -1,13 +1,13 @@
 package com.fallow.app
 
 import android.app.PendingIntent
+import android.app.WallpaperManager
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentCallbacks
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.app.WallpaperManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.os.Build
@@ -16,6 +16,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
+import androidx.compose.ui.graphics.toArgb
 import kotlin.concurrent.thread
 
 class FastWidget : AppWidgetProvider() {
@@ -86,7 +87,8 @@ class FastWidget : AppWidgetProvider() {
         private fun views(context: Context, active: FastRecord?, dry: List<DryInterval>): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.fast_widget)
             val dark = FallowPrefs.themeMode(context).isDark(night(context))
-            val palette = widgetPalette(context, dark)
+            val colorPalette = FallowPrefs.colorPalette(context)
+            val palette = widgetPalette(context, dark, colorPalette)
             views.setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_background)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 views.setColorStateList(
@@ -101,9 +103,9 @@ class FastWidget : AppWidgetProvider() {
             val muted = palette.muted
             views.setTextColor(R.id.widget_label, muted)
             views.setTextColor(R.id.widget_elapsed, ink)
-            views.setTextColor(R.id.widget_stage, ink)
+            views.setTextColor(R.id.widget_goal, muted)
             views.setTextColor(R.id.widget_dry_label, muted)
-            views.setTextColor(R.id.widget_dry, ink)
+            views.setTextColor(R.id.widget_dry, palette.accent)
             views.setTextColor(R.id.widget_idle, ink)
             val open = PendingIntent.getActivity(
                 context,
@@ -117,15 +119,23 @@ class FastWidget : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_label, View.GONE)
                 views.setViewVisibility(R.id.widget_elapsed, View.GONE)
                 views.setViewVisibility(R.id.widget_stage, View.GONE)
+                views.setViewVisibility(R.id.widget_goal, View.GONE)
                 views.setViewVisibility(R.id.widget_idle, View.VISIBLE)
                 views.setChronometer(R.id.widget_elapsed, SystemClock.elapsedRealtime(), null, false)
                 showDry(views, null, now)
             } else {
                 val elapsed = FastMath.elapsedMillis(active.startedAt, now)
+                val stage = FastMath.stage(elapsed)
+                val stageAccent = if (colorPalette == ColorPalette.Editorial) {
+                    StageColors.color(stage, dark).toArgb()
+                } else {
+                    palette.accent
+                }
                 views.setViewVisibility(R.id.widget_idle, View.GONE)
                 views.setViewVisibility(R.id.widget_label, View.VISIBLE)
                 views.setViewVisibility(R.id.widget_elapsed, View.VISIBLE)
                 views.setViewVisibility(R.id.widget_stage, View.VISIBLE)
+                views.setTextColor(R.id.widget_stage, stageAccent)
                 views.setChronometer(
                     R.id.widget_elapsed,
                     SystemClock.elapsedRealtime() - elapsed,
@@ -134,8 +144,20 @@ class FastWidget : AppWidgetProvider() {
                 )
                 views.setTextViewText(
                     R.id.widget_stage,
-                    context.getString(StageText.title(FastMath.stage(elapsed))),
+                    context.getString(StageText.title(stage)),
                 )
+                if (active.goalMillis > 0L) {
+                    val untilGoal = FastMath.millisUntilGoal(elapsed, active.goalMillis) ?: 0L
+                    val goalLabel = if (untilGoal > 0L) {
+                        context.getString(R.string.goal_of_target, FastMath.formatHoursMinutes(active.goalMillis))
+                    } else {
+                        context.getString(R.string.goal_reached_badge, FastMath.formatHoursMinutes(active.goalMillis))
+                    }
+                    views.setTextViewText(R.id.widget_goal, goalLabel)
+                    views.setViewVisibility(R.id.widget_goal, View.VISIBLE)
+                } else {
+                    views.setViewVisibility(R.id.widget_goal, View.GONE)
+                }
                 showDry(views, FastMath.openDryStartedAt(dry), now)
             }
             return views

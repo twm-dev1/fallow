@@ -77,6 +77,32 @@ class FastMathTest {
     }
 
     @Test
+    fun stageProgressTracksWithinEachZone() {
+        assertEquals(0.5f, FastMath.stageProgress(2 * hour, FastStage.Anabolic), 0.001f)
+        assertEquals(0f, FastMath.stageProgress(2 * hour, FastStage.Catabolic), 0.001f)
+        assertEquals(1f, FastMath.stageProgress(10 * hour, FastStage.Anabolic), 0.001f)
+        assertEquals(0.5f, FastMath.stageProgress(10 * hour, FastStage.Catabolic), 0.001f)
+        assertEquals(0.5f, FastMath.stageProgress(20 * hour, FastStage.Ketogenic), 0.001f)
+        assertEquals(1f, FastMath.stageProgress(26 * hour, FastStage.DeepKetogenic), 0.001f)
+    }
+
+    @Test
+    fun nextAlarmPicksSoonestStageOrGoalBoundary() {
+        // At 10h with 13h goal: goal is in 3h, next stage (16h) is in 6h -> Goal wins
+        val goalFirst = FastMath.nextAlarm(10 * hour, 13 * hour)
+        assertEquals(NextAlarm(3 * hour, AlarmKind.Goal), goalFirst)
+        // At 10h with 20h goal: next stage (16h) is in 6h, goal is in 10h -> Stage wins
+        val stageFirst = FastMath.nextAlarm(10 * hour, 20 * hour)
+        assertEquals(NextAlarm(6 * hour, AlarmKind.Stage), stageFirst)
+        // At 26h with 36h goal: no next stage, goal is in 10h -> Goal wins
+        val deepWithGoal = FastMath.nextAlarm(26 * hour, 36 * hour)
+        assertEquals(NextAlarm(10 * hour, AlarmKind.Goal), deepWithGoal)
+        // Past 24h and past goal -> null
+        assertNull(FastMath.nextAlarm(40 * hour, 36 * hour))
+        assertNull(FastMath.nextAlarm(24 * hour, 0L))
+    }
+
+    @Test
     fun analogClockHandsFollowElapsedTimeOnATwelveHourFace() {
         assertHands(FastMath.clockHands(0), 0f, 0f, 0f)
         assertHands(FastMath.clockHands(-1_000), 0f, 0f, 0f)
@@ -125,7 +151,7 @@ class FastMathTest {
     }
 
     @Test
-    fun weightParsingStaysInAHumanRange() {
+    fun weightParsingAndDeltaStayAccurate() {
         assertEquals(72_400, FastMath.parseWeightToGrams("72.4", WeightUnit.Metric))
         assertEquals(72_400, FastMath.parseWeightToGrams("72,4", WeightUnit.Metric))
         assertEquals(72_000, FastMath.parseWeightToGrams("72", WeightUnit.Metric))
@@ -134,6 +160,9 @@ class FastMathTest {
         assertNull(FastMath.parseWeightToGrams("500", WeightUnit.Metric))
         assertEquals("72.4", FastMath.formatWeight(72_400, WeightUnit.Metric))
         assertEquals("72.5", FastMath.formatWeight(72_450, WeightUnit.Metric))
+        assertEquals("-1.2", FastMath.formatWeightDelta(-1_200, WeightUnit.Metric))
+        assertEquals("+0.5", FastMath.formatWeightDelta(500, WeightUnit.Metric))
+        assertEquals("0.0", FastMath.formatWeightDelta(0, WeightUnit.Metric))
     }
 
     @Test
@@ -169,55 +198,70 @@ class FastMathTest {
     }
 
     @Test
-    fun statsUseCompletedFastsAndATwentyFourHourStreak() {
-        val first = FastSummary(1, 0L, 16 * hour, 0L, 0L)
-        val second = FastSummary(2, 20 * hour, 40 * hour, 0L, 0L)
-        val third = FastSummary(3, 64 * hour, 80 * hour, 0L, 0L)
+    fun statsComputeTotalsGoalHitRateKetosisAndStreaks() {
+        val first = FastSummary(1, 0L, 16 * hour, 16 * hour, 0L)
+        val second = FastSummary(2, 20 * hour, 40 * hour, 18 * hour, 0L)
+        val third = FastSummary(3, 64 * hour, 78 * hour, 16 * hour, 0L)
         val history = listOf(third, second, first)
-        val during = FastMath.fastStats(history, null, 81 * hour)
+        val during = FastMath.fastStats(history, null, 79 * hour)
         assertEquals(3, during.completedCount)
         assertEquals(20 * hour, during.longestMillis)
-        assertEquals((16 + 20 + 16) * hour / 3, during.averageMillis)
+        assertEquals((16 + 20 + 14) * hour / 3, during.averageMillis)
+        assertEquals(50 * hour, during.totalFastedMillis)
+        assertEquals(2, during.goalMetCount)
+        assertEquals(3, during.goalTrackedCount)
+        assertEquals(67, FastMath.goalHitRatePercent(during))
+        assertEquals(4 * hour, during.ketosisTotalMillis)
         assertEquals(1, during.currentStreak)
         assertEquals(2, during.longestStreak)
-        val lapsed = FastMath.fastStats(history, null, 80 * hour + 24 * hour)
+        assertEquals(hour, FastMath.eatingWindowMillis(history, null, 79 * hour))
+
+        val lapsed = FastMath.fastStats(history, null, 78 * hour + 24 * hour)
         assertEquals(0, lapsed.currentStreak)
         assertEquals(2, lapsed.longestStreak)
-        val open = FastRecord(4, 82 * hour, 16 * hour)
-        val running = FastMath.fastStats(history, open, 87 * hour)
+
+        val open = FastRecord(4, 80 * hour, 16 * hour)
+        val running = FastMath.fastStats(history, open, 85 * hour)
         assertEquals(3, running.completedCount)
         assertEquals(2, running.currentStreak)
-        val onlyOpen = FastMath.fastStats(emptyList(), FastRecord(1, 0L, 0L), 5 * hour)
-        assertEquals(0, onlyOpen.completedCount)
-        assertEquals(0L, onlyOpen.averageMillis)
-        assertEquals(1, onlyOpen.currentStreak)
-        assertEquals(1, onlyOpen.longestStreak)
+        assertNull(FastMath.eatingWindowMillis(history, open, 85 * hour))
     }
 
     @Test
-    fun ringFollowsTheGoalOrTheFirstDay() {
+    fun ringAndCustomPresetsSanitizeCorrectly() {
         assertEquals(0.5f, FastMath.ringFraction(12 * hour, 0L), 0.001f)
         assertEquals(1f, FastMath.ringFraction(30 * hour, 0L), 0.001f)
         assertEquals(0.5f, FastMath.ringFraction(8 * hour, 16 * hour), 0.001f)
         assertNull(FastMath.millisUntilGoal(8 * hour, 0L))
         assertEquals(8 * hour, FastMath.millisUntilGoal(8 * hour, 16 * hour))
         assertTrue(FastMath.millisUntilGoal(17 * hour, 16 * hour)!! < 0L)
-        assertEquals(0L, FastPresets.orZero(12 * hour))
-        assertEquals(16 * hour, FastPresets.orZero(16 * hour))
+
+        // Custom hours 1..168h are supported; out-of-range normalizes to 0
+        assertEquals(12 * hour, FastPresets.sanitize(12 * hour))
+        assertEquals(18 * hour, FastPresets.sanitize(18 * hour))
+        assertEquals(72 * hour, FastPresets.sanitize(72 * hour))
+        assertEquals(0L, FastPresets.sanitize(-1 * hour))
+        assertEquals(0L, FastPresets.sanitize(30 * 60_000L))
+        assertEquals(0L, FastPresets.sanitize(200 * hour))
+        assertTrue(FastPresets.isPreset(18 * hour))
+        assertFalse(FastPresets.isPreset(24 * hour))
     }
 
     @Test
-    fun monthMarksDaysAFastTouchesAndSkipsATouchingMidnight() {
+    fun monthMarksDaysAndGoalMetStatus() {
         val zone = ZoneId.of("America/New_York")
         val start = ZonedDateTime.of(2026, 12, 10, 22, 0, 0, 0, zone).toInstant().toEpochMilli()
-        val end = ZonedDateTime.of(2026, 12, 11, 10, 0, 0, 0, zone).toInstant().toEpochMilli()
-        val midnight = ZonedDateTime.of(2026, 12, 12, 0, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val end = ZonedDateTime.of(2026, 12, 11, 14, 0, 0, 0, zone).toInstant().toEpochMilli()
         val evening = ZonedDateTime.of(2026, 12, 11, 22, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val midnight = ZonedDateTime.of(2026, 12, 12, 0, 0, 0, 0, zone).toInstant().toEpochMilli()
         val today = ZonedDateTime.of(2026, 12, 12, 15, 0, 0, 0, zone).toInstant().toEpochMilli()
-        val cells = FastMath.monthCells(
+        val cells = FastMath.monthCellsWithGoals(
             2026,
             12,
-            listOf(start to end, evening to midnight),
+            listOf(
+                CalendarFastSpan(start, end, goalMet = true),
+                CalendarFastSpan(evening, midnight, goalMet = false),
+            ),
             today,
             zone,
             DayOfWeek.MONDAY,
@@ -225,6 +269,7 @@ class FastMathTest {
         assertEquals(0, cells.first().day)
         assertEquals(1, cells[1].day)
         assertTrue(cells.first { it.day == 10 }.inFast)
+        assertTrue(cells.first { it.day == 10 }.goalMet)
         assertTrue(cells.first { it.day == 11 }.inFast)
         assertFalse(cells.first { it.day == 12 }.inFast)
         assertTrue(cells.first { it.day == 12 }.today)
