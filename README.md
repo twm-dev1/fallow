@@ -24,7 +24,7 @@ Compare the installed app with these two lines. The second line is the SHA-256 f
 
 ```
 com.fallow.app
-0D:68:2D:F5:3C:B9:64:61:06:04:11:21:29:A8:27:B2:8F:AA:60:4B:53:53:61:32:1D:27:5E:89:A4:9F:C6:4C
+58:4E:F9:F7:16:BD:BB:28:D1:29:80:1A:36:47:B3:0F:ED:3B:4A:CA:8F:FD:C6:7B:DC:7D:88:69:FB:8E:95:06
 ```
 
 The same pair is in `appverifier.txt`. The private key stays on the machine that builds releases. It is not in this repository.
