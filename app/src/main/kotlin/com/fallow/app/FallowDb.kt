@@ -27,14 +27,15 @@ data class FallowSnapshot(
     val dry: List<DryInterval>,
     val history: List<FastSummary>,
     val weights: List<WeightRecord>,
+    val carnivoreCheckIns: List<CarnivoreCheckIn> = emptyList(),
 ) {
     companion object {
-        val Loading = FallowSnapshot(false, null, emptyList(), emptyList(), emptyList())
+        val Loading = FallowSnapshot(false, null, emptyList(), emptyList(), emptyList(), emptyList())
     }
 }
 
 /** Private SQLite file. Callers stay on one background thread. */
-class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 3) {
+class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 4) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
     }
@@ -73,6 +74,7 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
             )
             """.trimIndent(),
         )
+        createCarnivoreTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -81,6 +83,7 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
             db.execSQL("ALTER TABLE fast ADD COLUMN mood INTEGER")
             db.execSQL("ALTER TABLE fast ADD COLUMN note TEXT")
         }
+        if (oldVersion < 4) createCarnivoreTable(db)
     }
 
     fun load(): FallowSnapshot {
@@ -102,6 +105,7 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
             dry = dry,
             history = history(db),
             weights = weights(db),
+            carnivoreCheckIns = carnivoreDays(db),
         )
     }
 
@@ -330,6 +334,30 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
         )
     }
 
+    fun setCarnivoreDay(dayKey: String, strict: Boolean?) {
+        if (HypercarnivoreMath.parseDayKey(dayKey) == null) return
+        val db = writableDatabase
+        if (strict == null) {
+            db.execSQL("DELETE FROM carnivore_day WHERE day_key = ?", arrayOf<Any>(dayKey))
+        } else {
+            db.execSQL(
+                "INSERT OR REPLACE INTO carnivore_day (day_key, strict) VALUES (?, ?)",
+                arrayOf<Any>(dayKey, if (strict) 1 else 0),
+            )
+        }
+    }
+
+    fun exportAllCarnivoreDays(): List<CarnivoreCheckIn> {
+        val db = readableDatabase
+        val rows = ArrayList<CarnivoreCheckIn>()
+        db.rawQuery("SELECT day_key, strict FROM carnivore_day ORDER BY day_key ASC", null).use { c ->
+            while (c.moveToNext()) {
+                rows.add(CarnivoreCheckIn(day = c.getString(0), strict = c.getInt(1) != 0))
+            }
+        }
+        return rows
+    }
+
     fun exportAllFasts(): List<BackupFast> {
         val db = readableDatabase
         val rows = ArrayList<BackupFast>()
@@ -375,7 +403,11 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
         return rows
     }
 
-    fun replaceAll(fasts: List<BackupFast>, weights: List<BackupWeight>) {
+    fun replaceAll(
+        fasts: List<BackupFast>,
+        weights: List<BackupWeight>,
+        carnivoreDays: List<CarnivoreCheckIn> = emptyList(),
+    ) {
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -383,6 +415,7 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
             db.execSQL("DELETE FROM sip")
             db.execSQL("DELETE FROM fast")
             db.execSQL("DELETE FROM weight")
+            db.execSQL("DELETE FROM carnivore_day")
             var hasActive = false
             for (fast in fasts) {
                 if (fast.startedAt <= 0L) continue
@@ -424,10 +457,41 @@ class FallowDb(context: Context) : SQLiteOpenHelper(context, "fallow.db", null, 
                     arrayOf<Any>(w.at, w.grams),
                 )
             }
+            for (day in carnivoreDays) {
+                if (HypercarnivoreMath.parseDayKey(day.day) == null) continue
+                db.execSQL(
+                    "INSERT OR REPLACE INTO carnivore_day (day_key, strict) VALUES (?, ?)",
+                    arrayOf<Any>(day.day, if (day.strict) 1 else 0),
+                )
+            }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
+    }
+
+    private fun createCarnivoreTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS carnivore_day (
+                day_key TEXT PRIMARY KEY,
+                strict INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+    }
+
+    private fun carnivoreDays(db: SQLiteDatabase): List<CarnivoreCheckIn> {
+        val rows = ArrayList<CarnivoreCheckIn>()
+        db.rawQuery(
+            "SELECT day_key, strict FROM carnivore_day ORDER BY day_key DESC LIMIT 1000",
+            null,
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                rows.add(CarnivoreCheckIn(day = cursor.getString(0), strict = cursor.getInt(1) != 0))
+            }
+        }
+        return rows
     }
 
     private fun createDryTable(db: SQLiteDatabase) {

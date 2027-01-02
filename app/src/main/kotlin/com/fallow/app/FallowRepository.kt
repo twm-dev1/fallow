@@ -113,6 +113,10 @@ class FallowRepository(context: Context) {
         submit { db.deleteWeight(id) }
     }
 
+    fun setCarnivoreDay(dayKey: String, strict: Boolean?) {
+        submit { db.setCarnivoreDay(dayKey, strict) }
+    }
+
     fun exportBackup(prefs: BackupPrefs, onDone: (String) -> Unit) {
         executor.execute {
             val payload = BackupPayload(
@@ -121,6 +125,7 @@ class FallowRepository(context: Context) {
                 fasts = db.exportAllFasts(),
                 weights = db.exportAllWeights(),
                 prefs = prefs,
+                carnivoreDays = db.exportAllCarnivoreDays(),
             )
             onDone(FallowBackup.encode(payload))
         }
@@ -130,7 +135,7 @@ class FallowRepository(context: Context) {
         executor.execute {
             val payload = FallowBackup.decode(json)
             if (payload != null) {
-                db.replaceAll(payload.fasts, payload.weights)
+                db.replaceAll(payload.fasts, payload.weights, payload.carnivoreDays)
                 val loaded = db.load()
                 snapshot.value = loaded
                 MilestoneAlarm.sync(appContext, loaded.active)

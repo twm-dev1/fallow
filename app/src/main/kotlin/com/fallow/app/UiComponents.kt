@@ -145,6 +145,7 @@ internal fun formatPresetShort(goalMillis: Long): String = when (goalMillis) {
     18 * FastPresets.HOUR -> stringResource(R.string.preset_18)
     20 * FastPresets.HOUR -> stringResource(R.string.preset_20)
     36 * FastPresets.HOUR -> stringResource(R.string.preset_36)
+    44 * FastPresets.HOUR -> stringResource(R.string.preset_44)
     else -> "${goalMillis / FastPresets.HOUR}h"
 }
 
@@ -156,6 +157,7 @@ internal fun formatPresetSubtitle(goalMillis: Long): String = when (goalMillis) 
     18 * FastPresets.HOUR -> stringResource(R.string.preset_18_detail)
     20 * FastPresets.HOUR -> stringResource(R.string.preset_20_detail)
     36 * FastPresets.HOUR -> stringResource(R.string.preset_36_detail)
+    44 * FastPresets.HOUR -> stringResource(R.string.preset_44_detail)
     else -> stringResource(R.string.preset_custom_detail)
 }
 

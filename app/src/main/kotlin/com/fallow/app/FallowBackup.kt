@@ -21,6 +21,7 @@ data class BackupPrefs(
     val clockStyle: ClockStyle,
     val fastGoalMillis: Long,
     val weightGoalGrams: Int,
+    val hypercarnivore: HypercarnivoreConfig = HypercarnivoreConfig(),
 )
 
 data class BackupPayload(
@@ -29,6 +30,7 @@ data class BackupPayload(
     val fasts: List<BackupFast>,
     val weights: List<BackupWeight>,
     val prefs: BackupPrefs?,
+    val carnivoreDays: List<CarnivoreCheckIn> = emptyList(),
 )
 
 /**
@@ -49,7 +51,14 @@ object FallowBackup {
             sb.append("    \"palette\": ").append(quote(payload.prefs.palette.name)).append(",\n")
             sb.append("    \"clockStyle\": ").append(quote(payload.prefs.clockStyle.name)).append(",\n")
             sb.append("    \"fastGoalMillis\": ").append(payload.prefs.fastGoalMillis).append(",\n")
-            sb.append("    \"weightGoalGrams\": ").append(payload.prefs.weightGoalGrams).append("\n")
+            sb.append("    \"weightGoalGrams\": ").append(payload.prefs.weightGoalGrams).append(",\n")
+            val hc = payload.prefs.hypercarnivore
+            sb.append("    \"hypercarnivore\": {\n")
+            sb.append("      \"enabled\": ").append(hc.enabled).append(",\n")
+            sb.append("      \"schedule\": ").append(quote(hc.schedule.name)).append(",\n")
+            sb.append("      \"startedAt\": ").append(hc.startedAt).append(",\n")
+            sb.append("      \"targetWeeks\": ").append(hc.targetWeeks).append("\n")
+            sb.append("    }\n")
             sb.append("  },\n")
         }
         sb.append("  \"fasts\": [")
@@ -77,6 +86,13 @@ object FallowBackup {
             sb.append("\n    {\"at\":").append(w.at).append(",\"grams\":").append(w.grams).append('}')
         }
         if (payload.weights.isNotEmpty()) sb.append("\n  ")
+        sb.append("],\n")
+        sb.append("  \"carnivoreDays\": [")
+        payload.carnivoreDays.forEachIndexed { idx, c ->
+            if (idx > 0) sb.append(',')
+            sb.append("\n    {\"day\":").append(quote(c.day)).append(",\"strict\":").append(c.strict).append('}')
+        }
+        if (payload.carnivoreDays.isNotEmpty()) sb.append("\n  ")
         sb.append("]\n}\n")
         return sb.toString()
     }
@@ -89,6 +105,22 @@ object FallowBackup {
             val exportedAt = (root["exportedAt"] as? Number)?.toLong() ?: 0L
             val prefsMap = root["prefs"] as? Map<*, *>
             val prefs = if (prefsMap != null) {
+                val hcMap = prefsMap["hypercarnivore"] as? Map<*, *>
+                val hc = if (hcMap != null) {
+                    HypercarnivoreConfig(
+                        enabled = (hcMap["enabled"] as? Boolean) ?: false,
+                        schedule = enumOrDefault(
+                            hcMap["schedule"] as? String,
+                            HypercarnivoreSchedule.ThreePerWeek,
+                        ),
+                        startedAt = ((hcMap["startedAt"] as? Number)?.toLong() ?: 0L).coerceAtLeast(0L),
+                        targetWeeks = HypercarnivoreConfig.sanitizeTargetWeeks(
+                            (hcMap["targetWeeks"] as? Number)?.toInt() ?: 4,
+                        ),
+                    )
+                } else {
+                    HypercarnivoreConfig()
+                }
                 BackupPrefs(
                     unit = enumOrDefault(prefsMap["unit"] as? String, WeightUnit.Metric),
                     theme = enumOrDefault(prefsMap["theme"] as? String, ThemeMode.System),
@@ -97,6 +129,7 @@ object FallowBackup {
                     fastGoalMillis = FastPresets.sanitize((prefsMap["fastGoalMillis"] as? Number)?.toLong() ?: 0L),
                     weightGoalGrams = ((prefsMap["weightGoalGrams"] as? Number)?.toInt() ?: 0)
                         .let { if (it in 20_000..400_000) it else 0 },
+                    hypercarnivore = hc,
                 )
             } else {
                 null
@@ -126,7 +159,15 @@ object FallowBackup {
                 if (grams !in 20_000..400_000) return@mapNotNull null
                 BackupWeight(at, grams)
             }
-            BackupPayload(version, exportedAt, fasts, weights, prefs)
+            val carnivoreRaw = (root["carnivoreDays"] as? List<*>) ?: emptyList<Any>()
+            val carnivoreDays = carnivoreRaw.mapNotNull { item ->
+                val map = item as? Map<*, *> ?: return@mapNotNull null
+                val day = map["day"] as? String ?: return@mapNotNull null
+                if (HypercarnivoreMath.parseDayKey(day) == null) return@mapNotNull null
+                val strict = map["strict"] as? Boolean ?: return@mapNotNull null
+                CarnivoreCheckIn(day = day, strict = strict)
+            }
+            BackupPayload(version, exportedAt, fasts, weights, prefs, carnivoreDays)
         } catch (_: Exception) {
             null
         }

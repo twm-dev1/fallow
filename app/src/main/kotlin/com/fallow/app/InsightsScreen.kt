@@ -73,6 +73,8 @@ internal fun InsightsScreen(
     now: Long,
     unit: WeightUnit,
     weightGoal: Int,
+    hypercarnivore: HypercarnivoreConfig,
+    onOpenHypercarnivore: () -> Unit,
     onLogWeight: () -> Unit,
     onEditWeightGoal: () -> Unit,
     onDeleteWeight: (Long) -> Unit,
@@ -105,6 +107,12 @@ internal fun InsightsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         KpiBentoGrid(stats)
+        HypercarnivoreInsightsCard(
+            config = hypercarnivore,
+            snapshot = snapshot,
+            now = now,
+            onConfigure = onOpenHypercarnivore,
+        )
         FastingTrendCard(
             fasts = shownFasts,
             hasAnyHistory = snapshot.history.isNotEmpty(),

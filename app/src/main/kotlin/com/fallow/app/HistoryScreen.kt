@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -56,6 +57,7 @@ import java.util.Locale
 internal fun HistoryScreen(
     snapshot: FallowSnapshot,
     now: Long,
+    hypercarnivoreEnabled: Boolean = false,
     onAddFast: () -> Unit,
     onEditFast: (FastSummary) -> Unit,
     modifier: Modifier = Modifier,
@@ -168,7 +170,11 @@ internal fun HistoryScreen(
             }
         } else {
             filteredHistory.forEach { fast ->
-                FastHistoryCard(fast = fast, onClick = { onEditFast(fast) })
+                FastHistoryCard(
+                    fast = fast,
+                    hypercarnivoreEnabled = hypercarnivoreEnabled,
+                    onClick = { onEditFast(fast) },
+                )
             }
         }
     }
@@ -324,11 +330,14 @@ private fun CalendarLegendItem(color: Color, label: String) {
 @Composable
 private fun FastHistoryCard(
     fast: FastSummary,
+    hypercarnivoreEnabled: Boolean,
     onClick: () -> Unit,
 ) {
     val length = FastMath.elapsedMillis(fast.startedAt, fast.endedAt)
     val stage = FastMath.stage(length)
     val goalMet = fast.goalMillis > 0L && length >= fast.goalMillis
+    val qualifyingHyper = HypercarnivoreMath.isQualifyingFast(fast) &&
+        (hypercarnivoreEnabled || fast.goalMillis == HypercarnivoreMath.QUALIFYING_MILLIS)
 
     EditorialCard(
         modifier = Modifier.fillMaxWidth(),
@@ -377,6 +386,14 @@ private fun FastHistoryCard(
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
                     icon = if (goalMet) Icons.Outlined.CheckCircle else null,
+                )
+            }
+            if (qualifyingHyper) {
+                PillTag(
+                    text = stringResource(R.string.hyper_fast_badge),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    icon = Icons.Outlined.LocalFireDepartment,
                 )
             }
             if (fast.longestDryMillis > 0L) {

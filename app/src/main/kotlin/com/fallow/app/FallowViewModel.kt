@@ -21,6 +21,8 @@ class FallowViewModel(app: Application) : AndroidViewModel(app) {
     private val clocks: MutableStateFlow<ClockStyle> = MutableStateFlow(FallowPrefs.clockStyle(app))
     private val fastGoals: MutableStateFlow<Long> = MutableStateFlow(FallowPrefs.fastGoal(app))
     private val weightGoals: MutableStateFlow<Int> = MutableStateFlow(FallowPrefs.weightGoalGrams(app))
+    private val hypercarnivores: MutableStateFlow<HypercarnivoreConfig> =
+        MutableStateFlow(FallowPrefs.hypercarnivoreConfig(app))
 
     val state: StateFlow<FallowSnapshot> = repository.state
     val weightUnit: StateFlow<WeightUnit> = units.asStateFlow()
@@ -29,6 +31,7 @@ class FallowViewModel(app: Application) : AndroidViewModel(app) {
     val clockStyle: StateFlow<ClockStyle> = clocks.asStateFlow()
     val fastGoal: StateFlow<Long> = fastGoals.asStateFlow()
     val weightGoal: StateFlow<Int> = weightGoals.asStateFlow()
+    val hypercarnivore: StateFlow<HypercarnivoreConfig> = hypercarnivores.asStateFlow()
 
     fun setWeightUnit(unit: WeightUnit) {
         prefs.edit().putString(FallowPrefs.UNIT, unit.name).apply()
@@ -119,6 +122,32 @@ class FallowViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteWeight(id: Long) = repository.deleteWeight(id)
 
+    fun saveHypercarnivore(config: HypercarnivoreConfig, apply44hGoal: Boolean = false) {
+        val sanitized = config.copy(
+            startedAt = if (config.enabled && config.startedAt <= 0L) {
+                FastMath.startOfDay(System.currentTimeMillis())
+            } else {
+                config.startedAt.coerceAtLeast(0L)
+            },
+            targetWeeks = HypercarnivoreConfig.sanitizeTargetWeeks(config.targetWeeks),
+        )
+        val editor = prefs.edit()
+            .putBoolean(FallowPrefs.HYPER_ENABLED, sanitized.enabled)
+            .putString(FallowPrefs.HYPER_SCHEDULE, sanitized.schedule.name)
+            .putLong(FallowPrefs.HYPER_STARTED_AT, sanitized.startedAt)
+            .putInt(FallowPrefs.HYPER_TARGET_WEEKS, sanitized.targetWeeks)
+        if (apply44hGoal && sanitized.enabled) {
+            editor.putLong(FallowPrefs.FAST_GOAL, HypercarnivoreMath.QUALIFYING_MILLIS)
+            fastGoals.value = HypercarnivoreMath.QUALIFYING_MILLIS
+        }
+        editor.apply()
+        hypercarnivores.value = sanitized
+    }
+
+    fun setCarnivoreDay(dayKey: String, strict: Boolean?) {
+        repository.setCarnivoreDay(dayKey, strict)
+    }
+
     fun exportToUri(uri: Uri, onResult: (Boolean) -> Unit) {
         val app = getApplication<Application>()
         val backupPrefs = BackupPrefs(
@@ -128,6 +157,7 @@ class FallowViewModel(app: Application) : AndroidViewModel(app) {
             clockStyle = clocks.value,
             fastGoalMillis = fastGoals.value,
             weightGoalGrams = weightGoals.value,
+            hypercarnivore = hypercarnivores.value,
         )
         repository.exportBackup(backupPrefs) { json ->
             val ok = try {
@@ -158,6 +188,7 @@ class FallowViewModel(app: Application) : AndroidViewModel(app) {
             repository.importBackup(json) { payload ->
                 if (payload?.prefs != null) {
                     val p = payload.prefs
+                    val hc = p.hypercarnivore
                     prefs.edit()
                         .putString(FallowPrefs.UNIT, p.unit.name)
                         .putString(FallowPrefs.THEME, p.theme.name)
@@ -165,6 +196,10 @@ class FallowViewModel(app: Application) : AndroidViewModel(app) {
                         .putString(FallowPrefs.CLOCK, p.clockStyle.name)
                         .putLong(FallowPrefs.FAST_GOAL, p.fastGoalMillis)
                         .putInt(FallowPrefs.WEIGHT_GOAL, p.weightGoalGrams)
+                        .putBoolean(FallowPrefs.HYPER_ENABLED, hc.enabled)
+                        .putString(FallowPrefs.HYPER_SCHEDULE, hc.schedule.name)
+                        .putLong(FallowPrefs.HYPER_STARTED_AT, hc.startedAt)
+                        .putInt(FallowPrefs.HYPER_TARGET_WEEKS, hc.targetWeeks)
                         .apply()
                     units.value = p.unit
                     themes.value = p.theme
@@ -172,6 +207,7 @@ class FallowViewModel(app: Application) : AndroidViewModel(app) {
                     clocks.value = p.clockStyle
                     fastGoals.value = p.fastGoalMillis
                     weightGoals.value = p.weightGoalGrams
+                    hypercarnivores.value = hc
                     refreshWidget()
                 }
                 mainHandler.post { onResult(payload != null) }

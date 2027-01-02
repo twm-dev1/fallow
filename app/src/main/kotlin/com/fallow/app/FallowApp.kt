@@ -59,6 +59,7 @@ fun FallowApp(model: FallowViewModel) {
     val clock by model.clockStyle.collectAsStateWithLifecycle()
     val fastGoal by model.fastGoal.collectAsStateWithLifecycle()
     val weightGoal by model.weightGoal.collectAsStateWithLifecycle()
+    val hypercarnivore by model.hypercarnivore.collectAsStateWithLifecycle()
 
     var dest by rememberSaveable { mutableStateOf(Dest.Timer) }
     var backupStatus by rememberSaveable { mutableStateOf<String?>(null) }
@@ -97,11 +98,14 @@ fun FallowApp(model: FallowViewModel) {
             clockStyle = clock,
             fastGoal = fastGoal,
             weightGoal = weightGoal,
+            hypercarnivore = hypercarnivore,
             backupStatus = backupStatus,
             onDest = { dest = it },
             onStart = model::startFast,
             onSelectGoal = model::selectFastGoal,
             onUpdateActiveGoal = model::updateActiveGoal,
+            onSaveHypercarnivore = model::saveHypercarnivore,
+            onSetCarnivoreDay = model::setCarnivoreDay,
             onEnd = model::endFast,
             onStartDry = model::startDry,
             onEndDry = model::endDry,
@@ -174,11 +178,14 @@ private fun FallowScaffold(
     clockStyle: ClockStyle,
     fastGoal: Long,
     weightGoal: Int,
+    hypercarnivore: HypercarnivoreConfig,
     backupStatus: String?,
     onDest: (Dest) -> Unit,
     onStart: (Long, Long?) -> Unit,
     onSelectGoal: (Long) -> Unit,
     onUpdateActiveGoal: (Long) -> Unit,
+    onSaveHypercarnivore: (HypercarnivoreConfig, Boolean) -> Unit,
+    onSetCarnivoreDay: (String, Boolean?) -> Unit,
     onEnd: (Long?, FastMood?, String?) -> Unit,
     onStartDry: () -> Unit,
     onEndDry: () -> Unit,
@@ -199,6 +206,7 @@ private fun FallowScaffold(
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showGoalPicker by rememberSaveable { mutableStateOf(false) }
+    var showHypercarnivore by rememberSaveable { mutableStateOf(false) }
     var showEndSheet by rememberSaveable { mutableStateOf(false) }
     var showAddFast by rememberSaveable { mutableStateOf(false) }
     var editingFastId by rememberSaveable { mutableLongStateOf(-1L) }
@@ -274,8 +282,11 @@ private fun FallowScaffold(
                         clockStyle = clockStyle,
                         onClockStyle = onClockStyle,
                         fastGoal = fastGoal,
+                        hypercarnivore = hypercarnivore,
                         onSelectGoal = onSelectGoal,
                         onOpenGoalPicker = { showGoalPicker = true },
+                        onOpenHypercarnivore = { showHypercarnivore = true },
+                        onSetCarnivoreDay = onSetCarnivoreDay,
                         onStart = onStart,
                         onRequestEnd = { showEndSheet = true },
                         onStartDry = onStartDry,
@@ -286,6 +297,7 @@ private fun FallowScaffold(
                     Dest.History -> HistoryScreen(
                         snapshot = snapshot,
                         now = now,
+                        hypercarnivoreEnabled = hypercarnivore.enabled,
                         onAddFast = { showAddFast = true },
                         onEditFast = { editingFastId = it.id },
                         modifier = Modifier.weight(1f),
@@ -295,6 +307,8 @@ private fun FallowScaffold(
                         now = now,
                         unit = unit,
                         weightGoal = weightGoal,
+                        hypercarnivore = hypercarnivore,
+                        onOpenHypercarnivore = { showHypercarnivore = true },
                         onLogWeight = { showWeightLog = true },
                         onEditWeightGoal = { showWeightGoal = true },
                         onDeleteWeight = onDeleteWeight,
@@ -318,10 +332,19 @@ private fun FallowScaffold(
         )
     }
 
+    if (showHypercarnivore) {
+        HypercarnivoreSheet(
+            current = hypercarnivore,
+            onSave = onSaveHypercarnivore,
+            onDismiss = { showHypercarnivore = false },
+        )
+    }
+
     val activeFast = snapshot.active
     if (showEndSheet && activeFast != null) {
         EndFastSheet(
             fast = activeFast,
+            hypercarnivoreEnabled = hypercarnivore.enabled,
             onConfirm = { endedAt, mood, note ->
                 showEndSheet = false
                 onEnd(endedAt, mood, note)
@@ -381,10 +404,12 @@ private fun FallowScaffold(
             unit = unit,
             theme = theme,
             palette = palette,
+            hypercarnivore = hypercarnivore,
             backupStatus = backupStatus,
             onUnit = onUnit,
             onTheme = onTheme,
             onPalette = onPalette,
+            onOpenHypercarnivore = { showHypercarnivore = true },
             onExportBackup = onExportBackup,
             onImportBackup = onImportBackup,
             onDismiss = { showSettings = false },
@@ -420,11 +445,14 @@ private fun TimerActivePreview() {
             clockStyle = ClockStyle.Ring,
             fastGoal = 16 * FastPresets.HOUR,
             weightGoal = 70_000,
+            hypercarnivore = HypercarnivoreConfig(),
             backupStatus = null,
             onDest = {},
             onStart = { _, _ -> },
             onSelectGoal = {},
             onUpdateActiveGoal = {},
+            onSaveHypercarnivore = { _, _ -> },
+            onSetCarnivoreDay = { _, _ -> },
             onEnd = { _, _, _ -> },
             onStartDry = {},
             onEndDry = {},

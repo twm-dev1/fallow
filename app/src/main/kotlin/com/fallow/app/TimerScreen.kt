@@ -77,8 +77,11 @@ internal fun TimerScreen(
     clockStyle: ClockStyle,
     onClockStyle: (ClockStyle) -> Unit,
     fastGoal: Long,
+    hypercarnivore: HypercarnivoreConfig,
     onSelectGoal: (Long) -> Unit,
     onOpenGoalPicker: () -> Unit,
+    onOpenHypercarnivore: () -> Unit,
+    onSetCarnivoreDay: (String, Boolean?) -> Unit,
     onStart: (Long, Long?) -> Unit,
     onRequestEnd: () -> Unit,
     onStartDry: () -> Unit,
@@ -104,6 +107,13 @@ internal fun TimerScreen(
                 onOpenGoalPicker = onOpenGoalPicker,
                 onStart = onStart,
             )
+            HypercarnivoreTimerCard(
+                config = hypercarnivore,
+                snapshot = snapshot,
+                now = now,
+                onConfigure = onOpenHypercarnivore,
+                onSetCarnivoreDay = onSetCarnivoreDay,
+            )
             MomentumStrip(stats)
             ZonesOverviewCard(elapsed = null)
         } else {
@@ -116,6 +126,15 @@ internal fun TimerScreen(
                 onOpenGoalPicker = onOpenGoalPicker,
                 onRequestEnd = onRequestEnd,
             )
+            if (hypercarnivore.enabled) {
+                HypercarnivoreTimerCard(
+                    config = hypercarnivore,
+                    snapshot = snapshot,
+                    now = now,
+                    onConfigure = onOpenHypercarnivore,
+                    onSetCarnivoreDay = onSetCarnivoreDay,
+                )
+            }
             DryFastCard(
                 dry = snapshot.dry,
                 now = now,

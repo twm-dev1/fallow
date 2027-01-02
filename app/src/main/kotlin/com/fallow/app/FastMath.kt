@@ -41,6 +41,7 @@ object FastPresets {
         18 * HOUR,
         20 * HOUR,
         36 * HOUR,
+        44 * HOUR,
         0L,
     )
 

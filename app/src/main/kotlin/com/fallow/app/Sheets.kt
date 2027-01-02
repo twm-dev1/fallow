@@ -24,9 +24,11 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -225,6 +227,7 @@ internal fun GoalPickerSheet(
 @Composable
 internal fun EndFastSheet(
     fast: FastRecord,
+    hypercarnivoreEnabled: Boolean = false,
     onConfirm: (endedAt: Long, mood: FastMood?, note: String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -238,6 +241,7 @@ internal fun EndFastSheet(
     val validEnd = endedAt > fast.startedAt && endedAt <= now + 60_000L
     val duration = FastMath.elapsedMillis(fast.startedAt, endedAt)
     val goalMet = fast.goalMillis > 0L && duration >= fast.goalMillis
+    val hyperQualifying = hypercarnivoreEnabled && duration >= HypercarnivoreMath.QUALIFYING_MILLIS
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -272,6 +276,24 @@ internal fun EndFastSheet(
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.secondary,
                             icon = Icons.Outlined.CheckCircle,
+                        )
+                    }
+                    if (hyperQualifying) {
+                        Spacer(Modifier.height(6.dp))
+                        PillTag(
+                            text = stringResource(R.string.hyper_fast_badge),
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.primary,
+                            icon = Icons.Outlined.LocalFireDepartment,
+                        )
+                    }
+                    if (hypercarnivoreEnabled) {
+                        Text(
+                            text = stringResource(R.string.hyper_refeed_hint),
+                            modifier = Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
                         )
                     }
                 }
@@ -702,10 +724,12 @@ internal fun SettingsSheet(
     unit: WeightUnit,
     theme: ThemeMode,
     palette: ColorPalette,
+    hypercarnivore: HypercarnivoreConfig,
     backupStatus: String?,
     onUnit: (WeightUnit) -> Unit,
     onTheme: (ThemeMode) -> Unit,
     onPalette: (ColorPalette) -> Unit,
+    onOpenHypercarnivore: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onDismiss: () -> Unit,
@@ -725,6 +749,52 @@ internal fun SettingsSheet(
                 .navigationBarsPadding(),
         ) {
             Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineSmall)
+
+            Spacer(Modifier.height(16.dp))
+            Surface(
+                onClick = {
+                    onDismiss()
+                    onOpenHypercarnivore()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = if (hypercarnivore.enabled) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(
+                        Icons.Outlined.LocalFireDepartment,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.hyper_title), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = if (hypercarnivore.enabled) {
+                                stringResource(R.string.hyper_settings_active, scheduleShortLabel(hypercarnivore.schedule))
+                            } else {
+                                stringResource(R.string.hyper_settings_off)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(
+                        Icons.Outlined.Tune,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
 
             Spacer(Modifier.height(18.dp))
             SectionLabel(stringResource(R.string.palette_label))

@@ -38,8 +38,18 @@ class FallowBackupTest {
                 theme = ThemeMode.Dark,
                 palette = ColorPalette.Editorial,
                 clockStyle = ClockStyle.Ring,
-                fastGoalMillis = 18 * FastPresets.HOUR,
+                fastGoalMillis = 44 * FastPresets.HOUR,
                 weightGoalGrams = 70_000,
+                hypercarnivore = HypercarnivoreConfig(
+                    enabled = true,
+                    schedule = HypercarnivoreSchedule.TwoPerWeek,
+                    startedAt = 1_749_000_000_000L,
+                    targetWeeks = 8,
+                ),
+            ),
+            carnivoreDays = listOf(
+                CarnivoreCheckIn("2027-01-01", true),
+                CarnivoreCheckIn("2027-01-02", false),
             ),
         )
 
@@ -47,6 +57,31 @@ class FallowBackupTest {
         val decoded = FallowBackup.decode(encoded)
         assertNotNull(decoded)
         assertEquals(payload, decoded)
+    }
+
+    @Test
+    fun decodeLegacyV1BackupWithoutHypercarnivoreDefaultsCleanly() {
+        val legacyJson = """
+            {
+              "app": "fallow",
+              "version": 1,
+              "exportedAt": 1750000000000,
+              "prefs": {
+                "unit": "Metric",
+                "theme": "System",
+                "palette": "Editorial",
+                "clockStyle": "Ring",
+                "fastGoalMillis": 57600000,
+                "weightGoalGrams": 0
+              },
+              "fasts": [],
+              "weights": []
+            }
+        """.trimIndent()
+        val decoded = FallowBackup.decode(legacyJson)
+        assertNotNull(decoded)
+        assertEquals(HypercarnivoreConfig(), decoded!!.prefs!!.hypercarnivore)
+        assertEquals(emptyList<CarnivoreCheckIn>(), decoded.carnivoreDays)
     }
 
     @Test
