@@ -205,33 +205,13 @@ internal fun HypercarnivoreTimerCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                PillTag(
-                    text = stringResource(R.string.hyper_badge),
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    icon = Icons.Outlined.LocalFireDepartment,
-                )
-                PillTag(
-                    text = scheduleShortLabel(config.schedule),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            PillTag(
+                text = stringResource(R.string.hyper_badge),
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.primary,
+                icon = Icons.Outlined.LocalFireDepartment,
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val weekLabel = if (config.targetWeeks > 0) {
-                    stringResource(R.string.hyper_week_of, summary.weekNumber, config.targetWeeks)
-                } else {
-                    stringResource(R.string.hyper_week_num, summary.weekNumber)
-                }
-                Text(
-                    text = weekLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 IconButton(
                     onClick = onOpenScience,
                     modifier = Modifier.size(34.dp),
@@ -257,7 +237,19 @@ internal fun HypercarnivoreTimerCard(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        val weekLabel = if (config.targetWeeks > 0) {
+            stringResource(R.string.hyper_week_of, summary.weekNumber, config.targetWeeks)
+        } else {
+            stringResource(R.string.hyper_week_num, summary.weekNumber)
+        }
+        Text(
+            text = "${scheduleShortLabel(config.schedule)} · $weekLabel",
+            modifier = Modifier.padding(top = 6.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        Spacer(Modifier.height(10.dp))
 
         Row(
             Modifier.fillMaxWidth(),
@@ -340,33 +332,33 @@ internal fun HypercarnivoreTimerCard(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         Spacer(Modifier.height(12.dp))
 
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                Text(
-                    text = stringResource(
-                        if (summary.todayIsEatingDay) R.string.hyper_today_eat else R.string.hyper_today_fast,
-                    ),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                Text(
-                    text = stringResource(
-                        if (summary.todayIsEatingDay) R.string.hyper_today_eat_detail else R.string.hyper_today_fast_detail,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth()) {
+            Text(
+                text = stringResource(
+                    if (summary.todayIsEatingDay) R.string.hyper_today_eat else R.string.hyper_today_fast,
+                ),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                text = stringResource(
+                    if (summary.todayIsEatingDay) R.string.hyper_today_eat_detail else R.string.hyper_today_fast_detail,
+                ),
+                modifier = Modifier.padding(top = 2.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 val strictSelected = summary.todayCarnivoreStatus == true
                 val offPlanSelected = summary.todayCarnivoreStatus == false
                 Surface(
                     onClick = {
                         onSetCarnivoreDay(summary.todayDayKey, if (strictSelected) null else true)
                     },
+                    modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp),
                     color = if (strictSelected) {
                         MaterialTheme.colorScheme.secondaryContainer
@@ -380,20 +372,21 @@ internal fun HypercarnivoreTimerCard(
                     },
                 ) {
                     Row(
-                        Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.Center,
                     ) {
                         Icon(
                             Icons.Outlined.Check,
                             contentDescription = null,
-                            modifier = Modifier.size(14.dp),
+                            modifier = Modifier.size(15.dp),
                             tint = if (strictSelected) {
                                 MaterialTheme.colorScheme.secondary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
                         )
+                        Spacer(Modifier.width(5.dp))
                         Text(
                             text = stringResource(R.string.hyper_strict_short),
                             style = MaterialTheme.typography.labelMedium,
@@ -402,6 +395,7 @@ internal fun HypercarnivoreTimerCard(
                             } else {
                                 MaterialTheme.colorScheme.onSurface
                             },
+                            maxLines = 1,
                         )
                     }
                 }
@@ -409,6 +403,7 @@ internal fun HypercarnivoreTimerCard(
                     onClick = {
                         onSetCarnivoreDay(summary.todayDayKey, if (offPlanSelected) null else false)
                     },
+                    modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp),
                     color = if (offPlanSelected) {
                         MaterialTheme.colorScheme.errorContainer
@@ -422,20 +417,21 @@ internal fun HypercarnivoreTimerCard(
                     },
                 ) {
                     Row(
-                        Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.Center,
                     ) {
                         Icon(
                             Icons.Outlined.Close,
                             contentDescription = null,
-                            modifier = Modifier.size(14.dp),
+                            modifier = Modifier.size(15.dp),
                             tint = if (offPlanSelected) {
                                 MaterialTheme.colorScheme.error
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
                         )
+                        Spacer(Modifier.width(5.dp))
                         Text(
                             text = stringResource(R.string.hyper_offplan_short),
                             style = MaterialTheme.typography.labelMedium,
@@ -444,6 +440,7 @@ internal fun HypercarnivoreTimerCard(
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
+                            maxLines = 1,
                         )
                     }
                 }
@@ -458,10 +455,7 @@ private fun HypercarnivorePromoCard(
     onOpenScience: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    EditorialCard(
-        modifier = modifier.fillMaxWidth(),
-        onClick = onConfigure,
-    ) {
+    EditorialCard(modifier = modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -493,30 +487,47 @@ private fun HypercarnivorePromoCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Surface(
-                    onClick = onOpenScience,
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ) {
-                    Text(
-                        text = stringResource(R.string.hyper_why_button),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                ) {
-                    Text(
-                        text = stringResource(R.string.hyper_start_short),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            OutlinedButton(
+                onClick = onOpenScience,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Outlined.MenuBook,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.hyper_tab_science),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                )
+            }
+            Button(
+                onClick = onConfigure,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                ),
+            ) {
+                Text(
+                    text = stringResource(R.string.hyper_start_short),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                )
             }
         }
     }
