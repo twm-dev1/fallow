@@ -29,8 +29,8 @@ android {
         applicationId = "com.fallow.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 15
-        versionName = "0.8.0"
+        versionCode = 16
+        versionName = "0.8.1"
     }
 
     buildTypes {

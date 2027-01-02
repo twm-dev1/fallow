@@ -206,7 +206,7 @@ private fun FallowScaffold(
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showGoalPicker by rememberSaveable { mutableStateOf(false) }
-    var showHypercarnivore by rememberSaveable { mutableStateOf(false) }
+    var hyperSheetTab by rememberSaveable { mutableStateOf<HyperSheetTab?>(null) }
     var showEndSheet by rememberSaveable { mutableStateOf(false) }
     var showAddFast by rememberSaveable { mutableStateOf(false) }
     var editingFastId by rememberSaveable { mutableLongStateOf(-1L) }
@@ -285,7 +285,8 @@ private fun FallowScaffold(
                         hypercarnivore = hypercarnivore,
                         onSelectGoal = onSelectGoal,
                         onOpenGoalPicker = { showGoalPicker = true },
-                        onOpenHypercarnivore = { showHypercarnivore = true },
+                        onOpenHypercarnivore = { hyperSheetTab = HyperSheetTab.Challenge },
+                        onOpenHypercarnivoreScience = { hyperSheetTab = HyperSheetTab.Science },
                         onSetCarnivoreDay = onSetCarnivoreDay,
                         onStart = onStart,
                         onRequestEnd = { showEndSheet = true },
@@ -308,7 +309,7 @@ private fun FallowScaffold(
                         unit = unit,
                         weightGoal = weightGoal,
                         hypercarnivore = hypercarnivore,
-                        onOpenHypercarnivore = { showHypercarnivore = true },
+                        onOpenHypercarnivore = { hyperSheetTab = HyperSheetTab.Challenge },
                         onLogWeight = { showWeightLog = true },
                         onEditWeightGoal = { showWeightGoal = true },
                         onDeleteWeight = onDeleteWeight,
@@ -332,11 +333,13 @@ private fun FallowScaffold(
         )
     }
 
-    if (showHypercarnivore) {
+    val openHyperTab = hyperSheetTab
+    if (openHyperTab != null) {
         HypercarnivoreSheet(
             current = hypercarnivore,
+            initialTab = openHyperTab,
             onSave = onSaveHypercarnivore,
-            onDismiss = { showHypercarnivore = false },
+            onDismiss = { hyperSheetTab = null },
         )
     }
 
@@ -409,7 +412,7 @@ private fun FallowScaffold(
             onUnit = onUnit,
             onTheme = onTheme,
             onPalette = onPalette,
-            onOpenHypercarnivore = { showHypercarnivore = true },
+            onOpenHypercarnivore = { hyperSheetTab = HyperSheetTab.Challenge },
             onExportBackup = onExportBackup,
             onImportBackup = onImportBackup,
             onDismiss = { showSettings = false },

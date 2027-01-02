@@ -263,4 +263,57 @@
     <string name="hyper_refeed_hint">Refeed strict carnivore: fatty meat, eggs, salt &amp; water.</string>
     <string name="hyper_settings_off">Off · Tap to start a 44h strict carnivore challenge</string>
     <string name="hyper_settings_active">Active · %1$s · Strict carnivore</string>
+
+    <!-- Hypercarnivore Science & Evolutionary Evidence -->
+    <string name="hyper_tab_challenge">Challenge</string>
+    <string name="hyper_tab_science">Why 44h &amp; Meat</string>
+    <string name="hyper_why_button">Why?</string>
+    <string name="hyper_science_intro">Why humans thrive on strict animal nutrition paired with multi-day 44-hour fasts.</string>
+    <string name="hyper_science_fasting_heading">Why 44h fasts + strict carnivore</string>
+    <string name="hyper_science_evolution_heading">Evolutionary &amp; anatomical evidence</string>
+    <string name="hyper_science_footer">Educational summary from evolutionary anthropology &amp; human physiology — not medical advice.</string>
+
+    <string name="hyper_ev_rhythm_title">Ancestral feast–fast rhythm</string>
+    <string name="hyper_ev_rhythm_tag">Feast &amp; fast</string>
+    <string name="hyper_ev_rhythm_body">Big-game hunting wasn\'t three meals a day — it was eating fatty animal food to satiety followed by multi-day gaps. Completing two or three 44h fasts a week mirrors that cadence while keeping protein and fat intake high on eating days.</string>
+
+    <string name="hyper_ev_ketosis_title">Frictionless deep ketosis</string>
+    <string name="hyper_ev_ketosis_tag">16–44h smooth entry</string>
+    <string name="hyper_ev_ketosis_body">Strict carnivore keeps baseline insulin low and liver glycogen modest, so crossing 16–24h into deep ketosis happens smoothly without the blood-sugar dips or carb-withdrawal crashes typical on mixed diets.</string>
+
+    <string name="hyper_ev_fuel_title">Built for fat reserves, not sugar</string>
+    <string name="hyper_ev_fuel_tag">4g glucose vs. fat</string>
+    <string name="hyper_ev_fuel_body">The human bloodstream holds only ~4 grams of glucose at once, but tens of thousands of calories in body fat. Uniquely among primates, our large brains run effortlessly on ketones during multi-day fasts, while refeeding on meat delivers bioavailable nutrients without plant oxalates, lectins, or seed oils.</string>
+
+    <string name="hyper_ev_isotopes_title">Nitrogen &amp; zinc isotopes</string>
+    <string name="hyper_ev_isotopes_tag">δ¹⁵N &amp; δ⁶⁶Zn</string>
+    <string name="hyper_ev_isotopes_body">Bone-collagen nitrogen-15 (δ¹⁵N) and tooth-enamel zinc (δ⁶⁶Zn) ratios in Pleistocene Homo — early H. sapiens and Neanderthals — match or exceed apex predators like wolves and lions, placing humans near the top of the food web for ~2 million years.</string>
+
+    <string name="hyper_ev_acid_title">Scavenger-grade stomach acid</string>
+    <string name="hyper_ev_acid_tag">pH ~1.5</string>
+    <string name="hyper_ev_acid_body">Human gastric pH sits around 1.5, matching obligate carnivores and scavengers (vultures, hyenas) and far more acidic than herbivores or typical omnivores (pH 3–6) — evolved to digest dense meat and fat while sterilizing pathogens.</string>
+
+    <string name="hyper_ev_gut_title">Shrunken colon &amp; vestigial appendix</string>
+    <string name="hyper_ev_gut_tag">Gut anatomy</string>
+    <string name="hyper_ev_gut_body">Great apes have massive hindguts and large cecums to ferment fibrous plants into fatty acids. Humans flipped that ratio: our colon shrank dramatically, our cecum reduced to the tiny appendix, and our small intestine lengthened to directly absorb energy-dense animal fat and protein — paired with a gallbladder built for concentrated bile.</string>
+
+    <string name="hyper_ev_brain_title">Brain size &amp; megafauna</string>
+    <string name="hyper_ev_brain_tag">450 → 1,400 cc</string>
+    <string name="hyper_ev_brain_body">Over ~2 million years the human brain tripled in size while our gut shrank (the Expensive Tissue Hypothesis). Cranial volume peaked alongside fatty Pleistocene megafauna like mammoths and giant bison — and average brain size shrank ~10% after megafauna declined and agriculture took over.</string>
+
+    <string name="hyper_ev_fatcells_title">Predator-style fat cells</string>
+    <string name="hyper_ev_fatcells_tag">Small adipocytes</string>
+    <string name="hyper_ev_fatcells_body">Humans store body fat in many small fat cells — matching predators that rapidly mobilize fat during hunts and multi-day fasts — rather than fewer large fat cells typical of herbivores and seasonal grazers.</string>
+
+    <string name="hyper_ev_biochem_title">Zero essential carb &amp; animal nutrients</string>
+    <string name="hyper_ev_biochem_tag">Genetics &amp; enzymes</string>
+    <string name="hyper_ev_biochem_body">There is no essential dietary carbohydrate; the liver supplies needed glucose via gluconeogenesis. Humans poorly convert plant ALA to brain-critical DHA (&lt;1–5%) and often convert beta-carotene poorly, relying on preformed DHA, retinol, B12, heme iron, creatine, taurine, and K2 from animal foods — while archaic Homo carried low starch-digesting AMY1 gene copies.</string>
+
+    <string name="hyper_ev_hunting_title">Hunting anatomy &amp; marrow tools</string>
+    <string name="hyper_ev_hunting_tag">Endurance &amp; throwing</string>
+    <string name="hyper_ev_hunting_body">Hairless sweat-cooled skin, the nuchal ligament, spring-loaded Achilles tendons, and a shoulder joint uniquely evolved for high-speed spear throwing point to big-game hunting — backed by 2.6M+ year old stone percussion marks showing systematic bone-marrow and brain extraction.</string>
+
+    <string name="hyper_ev_teeth_title">Pre-agricultural jaws &amp; teeth</string>
+    <string name="hyper_ev_teeth_tag">Near-zero cavities</string>
+    <string name="hyper_ev_teeth_body">Pleistocene hunter-gatherer skulls show wide dental arches, room for wisdom teeth, and almost zero dental caries. Tooth decay and crowded jaws surged only after the transition to grain-heavy agricultural diets.</string>
 </resources>

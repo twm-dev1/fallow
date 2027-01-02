@@ -1,5 +1,6 @@
 package com.fallow.app
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,14 +23,24 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Biotech
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,6 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -65,17 +77,115 @@ import java.util.Locale
 
 private val WEEK_SHORT_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM")
 
+internal enum class HyperSheetTab { Challenge, Science }
+
+private data class ScienceEvidenceItem(
+    val id: String,
+    val titleRes: Int,
+    val tagRes: Int,
+    val bodyRes: Int,
+    val icon: ImageVector,
+)
+
+private val FASTING_SYNERGY_ITEMS = listOf(
+    ScienceEvidenceItem(
+        id = "rhythm",
+        titleRes = R.string.hyper_ev_rhythm_title,
+        tagRes = R.string.hyper_ev_rhythm_tag,
+        bodyRes = R.string.hyper_ev_rhythm_body,
+        icon = Icons.Outlined.LocalFireDepartment,
+    ),
+    ScienceEvidenceItem(
+        id = "ketosis",
+        titleRes = R.string.hyper_ev_ketosis_title,
+        tagRes = R.string.hyper_ev_ketosis_tag,
+        bodyRes = R.string.hyper_ev_ketosis_body,
+        icon = Icons.Outlined.AutoAwesome,
+    ),
+    ScienceEvidenceItem(
+        id = "fuel",
+        titleRes = R.string.hyper_ev_fuel_title,
+        tagRes = R.string.hyper_ev_fuel_tag,
+        bodyRes = R.string.hyper_ev_fuel_body,
+        icon = Icons.Outlined.WaterDrop,
+    ),
+)
+
+private val EVOLUTION_EVIDENCE_ITEMS = listOf(
+    ScienceEvidenceItem(
+        id = "isotopes",
+        titleRes = R.string.hyper_ev_isotopes_title,
+        tagRes = R.string.hyper_ev_isotopes_tag,
+        bodyRes = R.string.hyper_ev_isotopes_body,
+        icon = Icons.Outlined.Science,
+    ),
+    ScienceEvidenceItem(
+        id = "acid",
+        titleRes = R.string.hyper_ev_acid_title,
+        tagRes = R.string.hyper_ev_acid_tag,
+        bodyRes = R.string.hyper_ev_acid_body,
+        icon = Icons.Outlined.Biotech,
+    ),
+    ScienceEvidenceItem(
+        id = "gut",
+        titleRes = R.string.hyper_ev_gut_title,
+        tagRes = R.string.hyper_ev_gut_tag,
+        bodyRes = R.string.hyper_ev_gut_body,
+        icon = Icons.Outlined.Restaurant,
+    ),
+    ScienceEvidenceItem(
+        id = "brain",
+        titleRes = R.string.hyper_ev_brain_title,
+        tagRes = R.string.hyper_ev_brain_tag,
+        bodyRes = R.string.hyper_ev_brain_body,
+        icon = Icons.Outlined.Psychology,
+    ),
+    ScienceEvidenceItem(
+        id = "fatcells",
+        titleRes = R.string.hyper_ev_fatcells_title,
+        tagRes = R.string.hyper_ev_fatcells_tag,
+        bodyRes = R.string.hyper_ev_fatcells_body,
+        icon = Icons.Outlined.LocalFireDepartment,
+    ),
+    ScienceEvidenceItem(
+        id = "biochem",
+        titleRes = R.string.hyper_ev_biochem_title,
+        tagRes = R.string.hyper_ev_biochem_tag,
+        bodyRes = R.string.hyper_ev_biochem_body,
+        icon = Icons.Outlined.Biotech,
+    ),
+    ScienceEvidenceItem(
+        id = "hunting",
+        titleRes = R.string.hyper_ev_hunting_title,
+        tagRes = R.string.hyper_ev_hunting_tag,
+        bodyRes = R.string.hyper_ev_hunting_body,
+        icon = Icons.AutoMirrored.Outlined.DirectionsRun,
+    ),
+    ScienceEvidenceItem(
+        id = "teeth",
+        titleRes = R.string.hyper_ev_teeth_title,
+        tagRes = R.string.hyper_ev_teeth_tag,
+        bodyRes = R.string.hyper_ev_teeth_body,
+        icon = Icons.AutoMirrored.Outlined.MenuBook,
+    ),
+)
+
 @Composable
 internal fun HypercarnivoreTimerCard(
     config: HypercarnivoreConfig,
     snapshot: FallowSnapshot,
     now: Long,
     onConfigure: () -> Unit,
+    onOpenScience: () -> Unit,
     onSetCarnivoreDay: (dayKey: String, strict: Boolean?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (!config.enabled) {
-        HypercarnivorePromoCard(onConfigure = onConfigure, modifier = modifier)
+        HypercarnivorePromoCard(
+            onConfigure = onConfigure,
+            onOpenScience = onOpenScience,
+            modifier = modifier,
+        )
         return
     }
 
@@ -122,6 +232,17 @@ internal fun HypercarnivoreTimerCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                IconButton(
+                    onClick = onOpenScience,
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Outlined.MenuBook,
+                        contentDescription = stringResource(R.string.hyper_tab_science),
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 IconButton(
                     onClick = onConfigure,
                     modifier = Modifier.size(34.dp),
@@ -334,6 +455,7 @@ internal fun HypercarnivoreTimerCard(
 @Composable
 private fun HypercarnivorePromoCard(
     onConfigure: () -> Unit,
+    onOpenScience: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     EditorialCard(
@@ -371,16 +493,30 @@ private fun HypercarnivorePromoCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-            ) {
-                Text(
-                    text = stringResource(R.string.hyper_start_short),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Surface(
+                    onClick = onOpenScience,
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Text(
+                        text = stringResource(R.string.hyper_why_button),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Text(
+                        text = stringResource(R.string.hyper_start_short),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
         }
     }
@@ -650,10 +786,12 @@ private fun ChallengeStatCell(
 @Composable
 internal fun HypercarnivoreSheet(
     current: HypercarnivoreConfig,
+    initialTab: HyperSheetTab = HyperSheetTab.Challenge,
     onSave: (config: HypercarnivoreConfig, apply44hGoal: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var activeTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
     var schedule by rememberSaveable { mutableStateOf(current.schedule) }
     var targetWeeks by rememberSaveable { mutableIntStateOf(current.targetWeeks) }
 
@@ -683,11 +821,61 @@ internal fun HypercarnivoreSheet(
                 Text(stringResource(R.string.hyper_title), style = MaterialTheme.typography.headlineSmall)
             }
             Text(
-                text = stringResource(R.string.hyper_sheet_subtitle),
+                text = stringResource(
+                    if (activeTab == HyperSheetTab.Challenge) R.string.hyper_sheet_subtitle else R.string.hyper_science_intro,
+                ),
                 modifier = Modifier.padding(top = 4.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            Spacer(Modifier.height(14.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    HyperSheetTab.entries.forEach { tab ->
+                        val selected = tab == activeTab
+                        val labelRes = if (tab == HyperSheetTab.Challenge) {
+                            R.string.hyper_tab_challenge
+                        } else {
+                            R.string.hyper_tab_science
+                        }
+                        Surface(
+                            onClick = { activeTab = tab },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
+                        ) {
+                            Text(
+                                text = stringResource(labelRes),
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (activeTab == HyperSheetTab.Science) {
+                Spacer(Modifier.height(18.dp))
+                HypercarnivoreScienceTabContent(
+                    challengeEnabled = current.enabled,
+                    onGoToChallenge = { activeTab = HyperSheetTab.Challenge },
+                )
+                return@Column
+            }
 
             Spacer(Modifier.height(18.dp))
             SectionLabel(stringResource(R.string.hyper_schedule_label))
@@ -958,6 +1146,144 @@ private fun RuleBullet(title: String, body: String) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+@Composable
+private fun HypercarnivoreScienceTabContent(
+    challengeEnabled: Boolean,
+    onGoToChallenge: () -> Unit,
+) {
+    var expandedId by rememberSaveable { mutableStateOf<String?>("rhythm") }
+
+    SectionLabel(stringResource(R.string.hyper_science_fasting_heading))
+    Spacer(Modifier.height(8.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FASTING_SYNERGY_ITEMS.forEach { item ->
+            EvidenceAccordionRow(
+                item = item,
+                expanded = expandedId == item.id,
+                accent = MaterialTheme.colorScheme.primary,
+                accentBg = MaterialTheme.colorScheme.primaryContainer,
+                onToggle = { expandedId = if (expandedId == item.id) null else item.id },
+            )
+        }
+    }
+
+    Spacer(Modifier.height(18.dp))
+    SectionLabel(stringResource(R.string.hyper_science_evolution_heading))
+    Spacer(Modifier.height(8.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        EVOLUTION_EVIDENCE_ITEMS.forEach { item ->
+            EvidenceAccordionRow(
+                item = item,
+                expanded = expandedId == item.id,
+                accent = MaterialTheme.colorScheme.secondary,
+                accentBg = MaterialTheme.colorScheme.secondaryContainer,
+                onToggle = { expandedId = if (expandedId == item.id) null else item.id },
+            )
+        }
+    }
+
+    if (!challengeEnabled) {
+        Spacer(Modifier.height(18.dp))
+        Button(
+            onClick = onGoToChallenge,
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+            shape = RoundedCornerShape(16.dp),
+        ) {
+            Text(stringResource(R.string.hyper_start_cta), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+
+    Spacer(Modifier.height(14.dp))
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                Icons.Outlined.Info,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(R.string.hyper_science_footer),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EvidenceAccordionRow(
+    item: ScienceEvidenceItem,
+    expanded: Boolean,
+    accent: Color,
+    accentBg: Color,
+    onToggle: () -> Unit,
+) {
+    Surface(
+        onClick = onToggle,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = if (expanded) accentBg.copy(alpha = 0.42f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = if (expanded) BorderStroke(1.dp, accent.copy(alpha = 0.45f)) else null,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (expanded) accentBg else MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.size(30.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = if (expanded) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(item.titleRes),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(item.tagRes),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (expanded) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            AnimatedVisibility(visible = expanded) {
+                Text(
+                    text = stringResource(item.bodyRes),
+                    modifier = Modifier.padding(start = 40.dp, top = 8.dp, end = 4.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

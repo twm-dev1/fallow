@@ -81,6 +81,7 @@ internal fun TimerScreen(
     onSelectGoal: (Long) -> Unit,
     onOpenGoalPicker: () -> Unit,
     onOpenHypercarnivore: () -> Unit,
+    onOpenHypercarnivoreScience: () -> Unit,
     onSetCarnivoreDay: (String, Boolean?) -> Unit,
     onStart: (Long, Long?) -> Unit,
     onRequestEnd: () -> Unit,
@@ -112,6 +113,7 @@ internal fun TimerScreen(
                 snapshot = snapshot,
                 now = now,
                 onConfigure = onOpenHypercarnivore,
+                onOpenScience = onOpenHypercarnivoreScience,
                 onSetCarnivoreDay = onSetCarnivoreDay,
             )
             MomentumStrip(stats)
@@ -132,6 +134,7 @@ internal fun TimerScreen(
                     snapshot = snapshot,
                     now = now,
                     onConfigure = onOpenHypercarnivore,
+                    onOpenScience = onOpenHypercarnivoreScience,
                     onSetCarnivoreDay = onSetCarnivoreDay,
                 )
             }
